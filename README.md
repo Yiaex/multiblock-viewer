@@ -1,0 +1,41 @@
+# Multiblock Viewer · 多方块结构预览
+
+[English](README.en.md)
+
+Multiblock Viewer 是 Minecraft 1.21.1 的 NeoForge 客户端模组。它为 JEI 增加交互式多方块预览，读取 Modern Industrialization（MI）注册的结构、变体、格位与替换规则，也支持第三方通过 Provider 注册自己的多方块。
+
+## 安装
+
+将从 [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) 下载的 `multiblock-viewer-0.2.1.jar` 放进客户端的 `mods` 目录。客户端需要 Minecraft **1.21.1**、Java **21** 和 NeoForge **21.1.200 起的 21.1 系列**。MI 2.5.13 自身需要 NeoForge **21.1.238** 或更高的 21.1 版本。JEI 使用 **19.25.0.322** 验证，MI 所需的 Grand Power、GuideME 等依赖按其发布页安装。服务器可以沿用原来的模组配置。
+
+JEI 在场时启用预览。MI 在场时自动启用其结构适配器。选择简体中文或英文游戏语言即可切换界面。
+
+## 使用
+
+1. 在 JEI 中搜索机器控制器，查看配方或用途，点击望远镜图标进入 **多方块结构预览**。也可对机器外壳、功能舱等材料查看用途，查找采用该材料的结构。
+2. 在预览中按住左键拖动旋转，用滚轮或 `−`、`+` 缩放。`Y−`、`Y+` 逐层查看，`全部` 回到完整结构，`↺` 复位。单层和完整结构之间切换会保留当前缩放。
+3. 点击 `◈` 循环切换控制器、舱室格位、外壳和特殊方块的高亮，再用 `◐` 隔离。点击任意可见方块可查看坐标、类型、数量和当前格位的替换规则。
+4. 材料栏的 `×` 是默认结构所需的物品数量，`~` 是其中可替换的数量。一张床或一扇门各计一件。流体单独显示源格数和流动格数，含水方块同时计入物品和流体。点击名称定位材料，点击图标查询配方，右键查看用途。替换页可翻页，悬停候选材料查看有效条件。对支持预览的候选按住 Shift 左键即可预览替换效果，再点一次还原。
+5. 点击 **目录**，按名称、ID 或变体搜索。上方按钮按模组来源及阶段筛选，点击结果精确打开对应结构的 JEI 页面。控制器有多个结构变体时，用预览区底部的箭头切换。
+
+## 与 MIB 共存
+
+客户端配置位于 `config/multiblock_viewer-client.toml`，重新进世界后生效。
+
+| 设置 | 行为 |
+| --- | --- |
+| `miPreview = "AUTO"` | 默认。保留已有的 MIB 预览，Multiblock Viewer 补上其余结构。 |
+| `miPreview = "PREFER_VIEWER"` | 重叠的 MI 及附属结构使用 Multiblock Viewer 的预览，MIB 自有结构保留其专用页面。 |
+| `miPreview = "OFF"` | 关闭本模组的 MI 结构发现。其他 Provider 仍可工作。 |
+| `replaceMiMaterialPages = true` | 默认。隐藏已被交互预览覆盖的 MI 自带材料页。设为 `false` 可同时保留。 |
+
+## 兼容性与开发
+
+- [MI 原生结构清单与已知限制](docs/MI-COMPATIBILITY.md)
+- [开发者 API 与示例](docs/PROVIDER-API.md)
+- [0.2.0 渲染、交互及 NeoForge 测试](PROGRESS_REPORT.md)
+- [0.1.0 测试档案](docs/VERIFICATION.md)
+
+用 Java 21 执行 `./gradlew build`（Windows 可执行 `gradlew.bat build`）。产物在 `build/libs/`。运行开发客户端可执行 `gradlew.bat runClient`。使用 `-PclientProfile=名称` 区分测试实例，用 `-PwithMi=false` 或 `-PwithJei=false` 测试可选依赖缺失。可通过 `-PextraMods=绝对路径` 为测试客户端加入本地附属模组 JAR。
+
+本项目使用独立的 mod ID `multiblock_viewer` 与 Java 包 `io.github.yiaex.multiblockviewer`。MIB 的预览作为交互参考。MI 适配层读取 [MI 2.5.13](https://github.com/AztechMC/Modern-Industrialization/tree/2.5.13) 的运行时结构注册表和模型接口。Minecraft、NeoForge、MI、MIB、JEI 的代码和资源由各自的模组提供。

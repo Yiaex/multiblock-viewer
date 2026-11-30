@@ -1,0 +1,121 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.148'
+}
+
+group = 'io.github.yiaex.multiblockviewer'
+version = mod_version
+base { archivesName = 'multiblock-viewer' }
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(21)
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
+    }
+    maven {
+        url = 'https://modmaven.dev'
+        content {
+            includeGroup 'dev.technici4n'
+            includeGroup 'mezz.jei'
+        }
+    }
+}
+
+def withMi = providers.gradleProperty('withMi').map { it.toBoolean() }.orElse(true)
+def withJei = providers.gradleProperty('withJei').map { it.toBoolean() }.orElse(true)
+def clientProfile = providers.gradleProperty('clientProfile').orElse('standalone')
+def verificationMode = providers.gradleProperty('verify')
+def packagedViewer = providers.gradleProperty('packagedViewer').map { it.toBoolean() }.orElse(false)
+def verificationJar = providers.gradleProperty('verificationJar')
+def quickPlayWorld = providers.gradleProperty('quickPlayWorld')
+
+if (verificationMode.isPresent()) {
+    sourceSets {
+        verification {
+            compileClasspath += sourceSets.main.output
+        }
+    }
+    configurations.verificationCompileOnly.extendsFrom(configurations.compileOnly)
+    configurations.verificationRuntimeOnly.extendsFrom(configurations.runtimeOnly)
+}
+
+neoForge {
+    version = neo_version
+    parchment {
+        minecraftVersion = '1.21'
+        mappingsVersion = '2024.07.28'
+    }
+    mods {
+        if (!packagedViewer.get()) {
+            multiblock_viewer { sourceSet sourceSets.main }
+        }
+        if (verificationMode.isPresent()) {
+            mbv_verification { sourceSet sourceSets.verification }
+        }
+    }
+    runs {
+        client {
+            client()
+            gameDirectory = layout.projectDirectory.dir("runs/${clientProfile.get()}").asFile
+            logLevel = org.slf4j.event.Level.INFO
+            programArguments.addAll('--width', '1280', '--height', '800')
+            if (quickPlayWorld.isPresent()) {
+                programArguments.addAll('--quickPlaySingleplayer', quickPlayWorld.get())
+            }
+            if (verificationMode.isPresent()) {
+                systemProperty 'mbv.verification', verificationMode.get()
+                if (packagedViewer.get()) {
+                    sourceSet = sourceSets.verification
+                }
+            }
+        }
+    }
+}
+
+if (verificationMode.isPresent()) {
+    neoForge.addModdingDependenciesTo(sourceSets.verification)
+}
+
+dependencies {
+    compileOnly "maven.modrinth:modern-industrialization:${mi_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    if (withMi.get()) {
+        runtimeOnly "maven.modrinth:modern-industrialization:${mi_version}"
+        runtimeOnly "dev.technici4n:GrandPower:${grandpower_version}"
+        runtimeOnly "maven.modrinth:guideme:${guideme_version}"
+    }
+    if (withJei.get()) {
+        runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    }
+    if (providers.gradleProperty('extraMods').isPresent()) {
+        runtimeOnly files(providers.gradleProperty('extraMods').get().split(File.pathSeparator))
+    }
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+tasks.named('jar') {
+    from('LICENSE') { into 'META-INF' }
+}
+
+if (packagedViewer.get()) {
+    def stageDistribution = tasks.register('stageDistribution', Copy) {
+        if (verificationJar.isPresent()) {
+            from file(verificationJar.get())
+        } else {
+            from tasks.named('jar')
+        }
+        into layout.projectDirectory.dir("runs/${clientProfile.get()}/mods")
+    }
+    tasks.named('runClient') { dependsOn stageDistribution }
+}
+
+processResources {
+    def values = [mod_version: mod_version]
+    inputs.properties values
+    filesMatching('META-INF/neoforge.mods.toml') { expand values }
+}
