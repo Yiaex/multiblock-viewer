@@ -6,7 +6,7 @@ Multiblock Viewer adds interactive multiblock previews to JEI on Minecraft 1.21.
 
 ## Installation
 
-Put `multiblock-viewer-0.2.1.jar` from [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) in the client's `mods` folder. Use Minecraft **1.21.1**, Java **21**, and NeoForge **21.1.200 or newer in the 21.1 series**. JEI 19.25.0.322 was used for verification. MI is optional. MI 2.5.13 requires NeoForge **21.1.238** or later in that series and its own dependencies. The server can keep its existing mod configuration.
+Put `multiblock-viewer-0.2.2.jar` from [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) in the client's `mods` folder. Use Minecraft **1.21.1**, Java **21**, and NeoForge **21.1.200 or newer in the 21.1 series**. JEI 19.25.0.322 was used for verification. MI is optional. MI 2.5.13 requires NeoForge **21.1.238** or later in that series and its own dependencies. For preview only, the server can keep its existing mod configuration. AE2 dispatch requires the mod on both ends.
 
 The preview interface follows the game's English or Simplified Chinese language setting.
 
@@ -22,10 +22,18 @@ The preview interface follows the game's English or Simplified Chinese language 
 
 - [MI structure coverage and known limits](docs/MI-COMPATIBILITY.md)
 - [Provider and rendering API](docs/PROVIDER-API.md)
-- [Rendering and NeoForge verification](PROGRESS_REPORT.md)
+- [Version progress and verification](PROGRESS_REPORT.md)
 
 Build with Java 21 using `./gradlew build` or `gradlew.bat build` on Windows. Build artifacts are written to `build/libs/`. Run a development client with `gradlew.bat runClient` and set `-PclientProfile=<name>` to keep test instances separate.
 
 The client configuration is stored in `config/multiblock_viewer-client.toml`. The `miPreview` setting controls which preview is shown for overlapping MI structures. The `replaceMiMaterialPages` setting controls whether covered MI material pages remain visible.
 
 Multiblock Viewer uses the mod ID `multiblock_viewer`. See [LICENSE](LICENSE) for its MIT license.
+
+### Optional AE2 material dispatch
+
+Install Multiblock Viewer and AE2 on both ends in multiplayer, and JEI on the client. From the ME Pattern Encoding Terminal, open a Viewer recipe, select the variant, click JEI’s **+**, and encode the processing pattern. The pattern uses the default bill of materials (visual-only preview substitutions are not exported). Fluids cost one bucket per source cell; flowing cells cost nothing extra.
+
+Place a **directional ME Pattern Provider** facing a **Multiblock Material Dispatcher**, with the destination directly opposite the provider. Use a destination that exposes the appropriate item or fluid capability on that side. For a mixed batch, the same destination face must accept both (an external router may split them). Request the named dispatch receipt from the ME terminal. A receipt returns through the provider only once the destination accepted the full batch; right-click the dispatcher to check its progress. The receipt is not a buildable machine. Finish pending jobs before dismantling the dispatcher or moving the provider. Undelivered items drop when the dispatcher is broken, but undelivered fluid does not. Cancel the unfinished ME job manually.
+
+For development, pass `-PwithAe2=true` to load AE2. Dedicated-server regression: `./gradlew -Pverify=dispatch -PwithAe2=true -PwithMi=false -PwithJei=false runGameTestServer`.

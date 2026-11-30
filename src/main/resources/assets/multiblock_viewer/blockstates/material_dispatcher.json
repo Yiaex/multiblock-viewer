@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "multiblock_viewer:block/material_dispatcher"
+    }
+  }
+}

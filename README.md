@@ -2,11 +2,11 @@
 
 [English](README.en.md)
 
-Multiblock Viewer 是 Minecraft 1.21.1 的 NeoForge 客户端模组。它为 JEI 增加交互式多方块预览，读取 Modern Industrialization（MI）注册的结构、变体、格位与替换规则，也支持第三方通过 Provider 注册自己的多方块。
+Multiblock Viewer 是 Minecraft 1.21.1 的 NeoForge 模组。它为 JEI 增加交互式多方块预览，读取 Modern Industrialization（MI）注册的结构、变体、格位与替换规则，也支持第三方通过 Provider 注册自己的多方块。
 
 ## 安装
 
-将从 [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) 下载的 `multiblock-viewer-0.2.1.jar` 放进客户端的 `mods` 目录。客户端需要 Minecraft **1.21.1**、Java **21** 和 NeoForge **21.1.200 起的 21.1 系列**。MI 2.5.13 自身需要 NeoForge **21.1.238** 或更高的 21.1 版本。JEI 使用 **19.25.0.322** 验证，MI 所需的 Grand Power、GuideME 等依赖按其发布页安装。服务器可以沿用原来的模组配置。
+将从 [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) 下载的 `multiblock-viewer-0.2.2.jar` 放进客户端的 `mods` 目录。客户端需要 Minecraft **1.21.1**、Java **21** 和 NeoForge **21.1.200 起的 21.1 系列**。MI 2.5.13 自身需要 NeoForge **21.1.238** 或更高的 21.1 版本。JEI 使用 **19.25.0.322** 验证，MI 所需的 Grand Power、GuideME 等依赖按其发布页安装。仅使用预览时，服务器可以沿用原来的模组配置；启用 AE2 发配时两端均须安装本模组。
 
 JEI 在场时启用预览。MI 在场时自动启用其结构适配器。选择简体中文或英文游戏语言即可切换界面。
 
@@ -33,9 +33,19 @@ JEI 在场时启用预览。MI 在场时自动启用其结构适配器。选择�
 
 - [MI 原生结构清单与已知限制](docs/MI-COMPATIBILITY.md)
 - [开发者 API 与示例](docs/PROVIDER-API.md)
-- [0.2.0 渲染、交互及 NeoForge 测试](PROGRESS_REPORT.md)
+- [版本进度与验证记录](PROGRESS_REPORT.md)
 - [0.1.0 测试档案](docs/VERIFICATION.md)
 
 用 Java 21 执行 `./gradlew build`（Windows 可执行 `gradlew.bat build`）。产物在 `build/libs/`。运行开发客户端可执行 `gradlew.bat runClient`。使用 `-PclientProfile=名称` 区分测试实例，用 `-PwithMi=false` 或 `-PwithJei=false` 测试可选依赖缺失。可通过 `-PextraMods=绝对路径` 为测试客户端加入本地附属模组 JAR。
 
 本项目使用独立的 mod ID `multiblock_viewer` 与 Java 包 `io.github.yiaex.multiblockviewer`。MIB 的预览作为交互参考。MI 适配层读取 [MI 2.5.13](https://github.com/AztechMC/Modern-Industrialization/tree/2.5.13) 的运行时结构注册表和模型接口。Minecraft、NeoForge、MI、MIB、JEI 的代码和资源由各自的模组提供。
+
+### AE2 材料发配（可选）
+
+1. 联机时请在客户端和服务端都安装 Multiblock Viewer 与 AE2；在客户端安装 JEI。
+2. 从 **ME 样板编码终端**打开 JEI 多方块预览，切到所需变体，点 JEI 的 **＋** 填入加工样板，再放入空白样板并点击编码。样板使用材料页列出的默认材料；预览中的临时替换不会改动清单。流体按每个源格 1 桶计入，流动格不额外计费。
+3. 把编码样板放入一个只朝向发配器的 **定向 ME 样板供应器**。按直线摆放 `供应器 → 多方块材料发配器 → 接收容器`。接收端需要能从相邻面接收对应物品或流体；混合材料可用同一面支持两类能力的物流设备分流。
+4. 在 ME 终端发起合成「〈多方块名〉· 材料发配凭证」。发配器每次接收一套材料，箱满或缺槽时等待；右键发配器可看状态。材料全部进入接收端后，凭证经原供应器的回收槽返回 ME 网络，订单正常结单。凭证不是机器方块，不会搭建结构。
+5. 等订单完成后再拆发配器或移动供应器。否则未发的材料会在拆除时掉落（未发的流体不会掉落），未完成的 ME 订单需手动取消。
+
+开发环境可使用 `-PwithAe2=true` 加载 AE2。服务端回归测试：`./gradlew -Pverify=dispatch -PwithAe2=true -PwithMi=false -PwithJei=false runGameTestServer`。

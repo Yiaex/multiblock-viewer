@@ -14,14 +14,14 @@ modId="minecraft"
 type="required"
 versionRange="[1.21.1,1.21.2)"
 ordering="NONE"
-side="CLIENT"
+side="BOTH"
 
 [[dependencies.multiblock_viewer]]
 modId="neoforge"
 type="required"
 versionRange="[21.1.200,21.2)"
 ordering="NONE"
-side="CLIENT"
+side="BOTH"
 
 [[dependencies.multiblock_viewer]]
 modId="jei"
@@ -36,3 +36,10 @@ type="optional"
 versionRange="[2.5.13,2.6)"
 ordering="AFTER"
 side="CLIENT"
+
+[[dependencies.multiblock_viewer]]
+modId="ae2"
+type="optional"
+versionRange="[19.2.20,20)"
+ordering="AFTER"
+side="BOTH"
