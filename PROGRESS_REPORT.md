@@ -1,3 +1,20 @@
+# Multiblock Viewer 0.2.4
+
+修复 JEI 只为原版 AE2 样板编码终端提供多方块材料写入的问题。JEI 按菜单的具体类查找处理器，Viewer 现在会注册已安装模组中沿用 AE2 样板编码菜单的子类。天枢终端在填入材料时切换至普通加工模式。
+
+在 NeoForge 21.1.262、AE2 19.2.19、JEI 19.70.0.469、AE2WTLib 19.5.1 和闪电科技 2.1.4-beta3 的独立实例中，自动打开下列终端，通过 JEI 查找并执行写入，再用终端原生编码功能生成加工样板。测试核对了服务器实际填入的材料数量和编码样板的凭证。
+
+- AE2 原版 ME 样板编码终端
+- AE2WTLib 无线样板编码终端
+- 闪电科技有线天枢样板编码终端
+- 闪电科技无线天枢样板编码终端
+
+原版终端也在 JEI 19.25.0.322 单独通过写入及编码验证。专用服务器的物品发配 GameTest 通过。
+
+使用 `runClient -Pverify=rendering-terminals -PwithAe2=true -PpackagedViewer=true`，并通过 `-PclientProfile` 和 `-PquickPlayWorld` 指定独立单人测试存档。用 `-PextraMods` 加载要验证的终端附属。天枢原生编码从 ME 网络取空白样板，测试会在临时网络提供库存。
+
+---
+
 # Multiblock Viewer 0.2.3
 
 修复 0.2.2 在装有 AE2 19.2.19 时被 NeoForge 拒绝加载的问题。材料发配支持 AE2 19.2.19 起的 19.x 系列。遇到范围外的 AE2 版本时，模组会记录提示，仅停用 AE2 联动。

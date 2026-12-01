@@ -72,7 +72,8 @@ public record WriteDispatchPattern(int menuId, List<GenericStack> inputs, ItemSt
         var logic = host.getLogic();
         var in = logic.getEncodedInputInv();
         var out = logic.getEncodedOutputInv();
-        if (inputs.size() > in.size() || out.size() == 0) {
+        if (inputs.size() > in.size() || inputs.size() > menu.getProcessingInputSlots().length
+                || out.size() == 0 || menu.getProcessingOutputSlots().length == 0 || !resetTianshuProcessing(menu)) {
             return;
         }
 
@@ -81,6 +82,22 @@ public record WriteDispatchPattern(int menuId, List<GenericStack> inputs, ItemSt
         fill(in, inputs);
         fill(out, List.of(new GenericStack(AEItemKey.of(receipt), 1)));
         menu.broadcastChanges();
+    }
+
+    private static boolean resetTianshuProcessing(PatternEncodingTermMenu menu) {
+        for (Class<?> type = menu.getClass(); type != PatternEncodingTermMenu.class; type = type.getSuperclass()) {
+            if (!type.getName().equals("com.moakiee.ae2lt.menu.TianshuPatternEncodingTermMenu")) {
+                continue;
+            }
+            try {
+                type.getMethod("resetProcessingEncoding").invoke(menu);
+                return true;
+            } catch (ReflectiveOperationException | LinkageError error) {
+                MultiblockViewer.LOG.warn("Could not reset Tianshu to standard processing encoding", error);
+                return false;
+            }
+        }
+        return true;
     }
 
     private static void fill(ConfigInventory inv, List<GenericStack> stacks) {

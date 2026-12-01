@@ -56,6 +56,10 @@ public final class VerificationJei implements IModPlugin {
             var manager = runtime.getRecipeManager();
             var viewer = manager.getRecipeType(VIEWER).orElseThrow();
             var visible = ids(manager, viewer);
+            if (mode.equals("rendering-terminals")) {
+                TerminalVerification.run(runtime, viewer);
+                return;
+            }
             if (mode.startsWith("rendering")) {
                 var definitions = Discovery.discover(Minecraft.getInstance().level.registryAccess()).stream()
                         .map(Discovery.Entry::definition).collect(Collectors.toMap(MultiblockDefinition::id, Function.identity()));
