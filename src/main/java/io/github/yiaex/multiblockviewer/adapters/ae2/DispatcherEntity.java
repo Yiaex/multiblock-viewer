@@ -5,6 +5,7 @@ import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
+import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.parts.IPartHost;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
@@ -56,7 +57,12 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
     public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs, Direction side) {
         var ticket = DispatchJobs.currentPush();
         if (level == null || level.isClientSide || materials != null || side == null || pattern.getOutputs().size() != 1
-                || ticket == null || providerAt(side) == null) {
+                || ticket == null) {
+            return false;
+        }
+        var provider = adjacentBlockOrPart(side);
+        // Add-ons can implement the crafting service directly without AE2's provider logic.
+        if (!(provider instanceof PatternProviderLogicHost || provider instanceof ICraftingProvider)) {
             return false;
         }
         var output = pattern.getPrimaryOutput();
@@ -131,8 +137,8 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
     }
 
     private void unlockProvider() {
-        var provider = providerAt(providerSide);
-        if (provider == null || provider.getTargets().size() != 1 || !provider.getTargets().contains(providerSide.getOpposite())) {
+        if (!(adjacentBlockOrPart(providerSide) instanceof PatternProviderLogicHost provider)
+                || provider.getTargets().size() != 1 || !provider.getTargets().contains(providerSide.getOpposite())) {
             return;
         }
         var logic = provider.getLogic();
@@ -144,19 +150,17 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         }
     }
 
-    private PatternProviderLogicHost providerAt(Direction side) {
+    private Object adjacentBlockOrPart(Direction side) {
         var pos = worldPosition.relative(side);
         if (level == null || !level.hasChunkAt(pos)) {
             return null;
         }
         var neighbor = level.getBlockEntity(pos);
-        if (neighbor instanceof PatternProviderLogicHost provider) {
-            return provider;
+        if (neighbor instanceof IPartHost host
+                && !(neighbor instanceof PatternProviderLogicHost || neighbor instanceof ICraftingProvider)) {
+            return host.getPart(side.getOpposite());
         }
-        if (neighbor instanceof IPartHost host && host.getPart(side.getOpposite()) instanceof PatternProviderLogicHost provider) {
-            return provider;
-        }
-        return null;
+        return neighbor;
     }
 
     Component status() {

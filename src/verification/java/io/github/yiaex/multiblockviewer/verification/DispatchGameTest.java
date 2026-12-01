@@ -4,6 +4,7 @@ import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
 import appeng.api.config.Settings;
 import appeng.api.crafting.PatternDetailsHelper;
+import appeng.api.inventories.InternalInventory;
 import appeng.api.networking.crafting.CalculationStrategy;
 import appeng.api.networking.crafting.ICraftingPlan;
 import appeng.api.networking.crafting.ICraftingLink;
@@ -14,6 +15,7 @@ import appeng.api.upgrades.IUpgradeInventory;
 import appeng.block.crafting.PatternProviderBlock;
 import appeng.block.crafting.PushDirection;
 import appeng.blockentity.crafting.PatternProviderBlockEntity;
+import appeng.blockentity.grid.AENetworkedBlockEntity;
 import appeng.blockentity.storage.DriveBlockEntity;
 import appeng.core.definitions.AEBlocks;
 import appeng.core.definitions.AEItems;
@@ -34,6 +36,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
@@ -51,11 +55,32 @@ public final class DispatchGameTest {
 
     private void registerTests(RegisterGameTestsEvent event) {
         event.register(DispatchGameTest.class);
+        if (ModList.get().isLoaded("ae2lt")) {
+            event.register(PigmeeTests.class);
+        }
     }
 
     @PrefixGameTestTemplate(false)
     @GameTest(templateNamespace = "mbv_verification", template = "dispatch_empty", timeoutTicks = 400)
     public static void waitsForFullDelivery(GameTestHelper test) {
+        var providerState = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
+                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.fromDirection(Direction.EAST));
+        verifyFullDelivery(test, providerState);
+    }
+
+    public static final class PigmeeTests {
+        @PrefixGameTestTemplate(false)
+        @GameTest(templateNamespace = "mbv_verification", template = "dispatch_empty", timeoutTicks = 400)
+        public static void pigmeeWaitsForFullDelivery(GameTestHelper test) throws ReflectiveOperationException {
+            var block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("ae2lt:pigmee_pattern_provider"));
+            @SuppressWarnings("unchecked")
+            var direction = (EnumProperty<PushDirection>) block.getClass().getField("PUSH_DIRECTION").get(null);
+            verifyFullDelivery(test, block.defaultBlockState()
+                    .setValue(direction, PushDirection.fromDirection(Direction.EAST)));
+        }
+    }
+
+    private static void verifyFullDelivery(GameTestHelper test, BlockState providerState) {
         var drivePos = new BlockPos(1, 1, 1);
         var providerPos = drivePos.east();
         var dispatcherPos = providerPos.east();
@@ -63,17 +88,19 @@ public final class DispatchGameTest {
         test.setBlock(drivePos.west(), AEBlocks.CREATIVE_ENERGY_CELL.block());
         test.setBlock(drivePos, AEBlocks.DRIVE.block());
         test.setBlock(drivePos.south(), AEBlocks.CRAFTING_STORAGE_64K.block());
-        test.setBlock(providerPos, AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()
-                .setValue(PatternProviderBlock.PUSH_DIRECTION, PushDirection.fromDirection(Direction.EAST)));
+        test.setBlock(providerPos, providerState);
         test.setBlock(dispatcherPos, BuiltInRegistries.BLOCK.get(MultiblockViewer.id("material_dispatcher")));
         test.setBlock(chestPos, Blocks.CHEST);
 
         var level = test.getLevel();
-        var provider = (PatternProviderBlockEntity) level.getBlockEntity(test.absolutePos(providerPos));
-        if (ModList.get().isLoaded("extendedae_plus")) {
-            installVirtualCard(provider);
+        var provider = (AENetworkedBlockEntity) level.getBlockEntity(test.absolutePos(providerPos));
+        var standard = provider instanceof PatternProviderBlockEntity standardProvider ? standardProvider : null;
+        if (standard != null) {
+            if (ModList.get().isLoaded("extendedae_plus")) {
+                installVirtualCard(standard);
+            }
+            standard.getLogic().getConfigManager().putSetting(Settings.LOCK_CRAFTING_MODE, LockCraftingMode.LOCK_UNTIL_RESULT);
         }
-        provider.getLogic().getConfigManager().putSetting(Settings.LOCK_CRAFTING_MODE, LockCraftingMode.LOCK_UNTIL_RESULT);
         var drive = (DriveBlockEntity) level.getBlockEntity(test.absolutePos(drivePos));
         var chest = (ChestBlockEntity) level.getBlockEntity(test.absolutePos(chestPos));
         var redstone = AEItemKey.of(Items.REDSTONE);
@@ -83,8 +110,10 @@ public final class DispatchGameTest {
         var otherVariant = AEItemKey.of(DispatchReceipt.create(structureId, "tall", name));
         test.assertTrue(!receipt.equals(otherVariant), "Receipts for different variants must not be interchangeable");
 
-        provider.getLogic().getPatternInv().addItems(PatternDetailsHelper.encodeProcessingPattern(
-                List.of(new GenericStack(redstone, 70)), List.of(new GenericStack(receipt, 1))));
+        var pattern = PatternDetailsHelper.encodeProcessingPattern(
+                List.of(new GenericStack(redstone, 70)), List.of(new GenericStack(receipt, 1)));
+        var inventory = standard != null ? standard.getLogic().getPatternInv() : pigmeePatternInventory(provider);
+        test.assertTrue(inventory.addItems(pattern).isEmpty(), "The dispatch pattern must fit in the provider");
         drive.getInternalInventory().addItems(AEItems.ITEM_CELL_64K.stack());
 
         for (int i = 0; i < chest.getContainerSize(); i++) {
@@ -102,7 +131,7 @@ public final class DispatchGameTest {
         var request = new Request();
         var source = IActionSource.empty();
         test.startSequence().thenWaitUntil(() -> {
-            var grid = provider.getGrid();
+            var grid = provider.getMainNode().getGrid();
             test.assertTrue(grid != null && grid.getEnergyService().isNetworkPowered(), "Waiting for the ME network");
             var crafting = grid.getCraftingService();
             test.assertTrue(!crafting.getCpus().isEmpty() && crafting.getCraftingFor(receipt).size() > 0,
@@ -129,12 +158,14 @@ public final class DispatchGameTest {
                 test.assertTrue(chest.getItem(0).is(Items.REDSTONE) && chest.getItem(0).getCount() == 64,
                         "Waiting for partial delivery"))
                 .thenExecuteAfter(20, () -> {
-                    var grid = provider.getGrid();
+                    var grid = provider.getMainNode().getGrid();
                     test.assertTrue(grid.getCraftingService().getRequestedAmount(receipt) == 1,
                             "The CPU must still be waiting for the first delivery");
                     test.assertTrue(!request.link.isDone() && !request.link.isCanceled(), "Partial delivery must keep the job active");
-                    test.assertTrue(provider.getLogic().getCraftingLockedReason() == LockCraftingMode.LOCK_UNTIL_RESULT,
-                            "The provider must stay locked while delivery is incomplete");
+                    if (standard != null) {
+                        test.assertTrue(standard.getLogic().getCraftingLockedReason() == LockCraftingMode.LOCK_UNTIL_RESULT,
+                                "The provider must stay locked while delivery is incomplete");
+                    }
                     test.assertTrue(request.cpu.craftingLogic.insert(receipt, 1, Actionable.MODULATE) == 0
                             && request.cpu.craftingLogic.getWaitingFor(receipt) == 1,
                             "An old physical receipt must not complete a pending delivery");
@@ -151,7 +182,7 @@ public final class DispatchGameTest {
                     }
                 })
                 .thenWaitUntil(() -> {
-                    var grid = provider.getGrid();
+                    var grid = provider.getMainNode().getGrid();
                     int delivered = 0;
                     for (int i = 0; i < chest.getContainerSize(); i++) {
                         var stack = chest.getItem(i);
@@ -162,13 +193,23 @@ public final class DispatchGameTest {
                     test.assertTrue(delivered == 140, "Waiting for both sets of materials");
                     test.assertTrue(grid.getStorageService().getCachedInventory().get(receipt) == 0,
                             "Virtual completion must not add any receipt to ME storage");
-                    test.assertTrue(provider.getLogic().getReturnInv().isEmpty(), "The provider return slots must stay empty");
-                    test.assertTrue(provider.getLogic().getCraftingLockedReason() == LockCraftingMode.NONE,
-                            "The delivery acknowledgement must release the provider lock");
+                    if (standard != null) {
+                        test.assertTrue(standard.getLogic().getReturnInv().isEmpty(), "The provider return slots must stay empty");
+                        test.assertTrue(standard.getLogic().getCraftingLockedReason() == LockCraftingMode.NONE,
+                                "The delivery acknowledgement must release the provider lock");
+                    }
                     test.assertTrue(grid.getCraftingService().getRequestedAmount(receipt) == 0,
                             "Waiting for the CPU to complete the order");
                     test.assertTrue(!request.cpu.craftingLogic.hasJob() && !request.link.isCanceled(), "The order must finish normally");
                 }).thenSucceed();
+    }
+
+    private static InternalInventory pigmeePatternInventory(AENetworkedBlockEntity provider) {
+        try {
+            return (InternalInventory) provider.getClass().getMethod("getPatternInventory").invoke(provider);
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError("Could not access the Pigmee pattern inventory", error);
+        }
     }
 
     private static void installVirtualCard(PatternProviderBlockEntity provider) {
