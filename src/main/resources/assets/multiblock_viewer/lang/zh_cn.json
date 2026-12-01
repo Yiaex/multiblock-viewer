@@ -61,13 +61,9 @@
   "mbv.model.outline": "当前仅显示轮廓（%s）。",
   "mbv.model.replaced": "预览材料：%s",
   "mbv.model.preview_hint": "按住 Shift 左键可预览或取消此替代材料。",
-  "block.multiblock_viewer.material_dispatcher": "多方块材料发配器",
   "item.multiblock_viewer.dispatch_receipt": "材料发配请求",
   "mbv.ae2.receipt": "%s · 材料发配请求",
   "mbv.ae2.variant": "%s（%s）",
   "mbv.ae2.too_many_inputs": "无法写入：材料清单为空，或超出 AE2 的容量（%s 种材料）。",
-  "mbv.ae2.server_required": "服务器需要安装带 AE2 联动的多方块预览模组。",
-  "mbv.ae2.idle": "就绪，等待下一套材料",
-  "mbv.ae2.waiting_completion": "材料已发齐，正在等待原合成 CPU 结单。",
-  "mbv.ae2.waiting_delivery": "还有 %s 种材料未发完。请检查对侧的容器是否有空间并能接收这些材料。"
+  "mbv.ae2.server_required": "服务器需要安装带 AE2 联动的多方块预览模组。"
 }

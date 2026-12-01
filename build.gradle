@@ -143,19 +143,3 @@ processResources {
     inputs.properties values
     filesMatching('META-INF/neoforge.mods.toml') { expand values }
 }
-
-sourceSets {
-    dispatchTest {
-        compileClasspath += sourceSets.main.output
-        runtimeClasspath += sourceSets.main.output
-    }
-}
-
-tasks.register('testDispatchBatch', JavaExec) {
-    group = 'verification'
-    description = 'Checks that partial delivery cannot complete a dispatch batch.'
-    dependsOn tasks.named('dispatchTestClasses')
-    classpath = sourceSets.dispatchTest.runtimeClasspath
-    mainClass = 'io.github.yiaex.multiblockviewer.adapters.ae2.DeliveryBatchTest'
-}
-tasks.named('check') { dependsOn tasks.named('testDispatchBatch') }

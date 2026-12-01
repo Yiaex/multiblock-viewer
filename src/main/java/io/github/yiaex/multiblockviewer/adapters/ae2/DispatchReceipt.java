@@ -36,8 +36,4 @@ public final class DispatchReceipt {
                 && tag.contains("variant", net.minecraft.nbt.Tag.TAG_STRING);
     }
 
-    static boolean sameRequest(ItemStack first, ItemStack second) {
-        return isValid(first) && isValid(second)
-                && first.get(DataComponents.CUSTOM_DATA).equals(second.get(DataComponents.CUSTOM_DATA));
-    }
 }

@@ -445,6 +445,19 @@ public final class DispatchGameTest {
     }
 
     @PrefixGameTestTemplate(false)
+    @GameTest(templateNamespace = "mbv_verification", template = "dispatch_empty")
+    public static void legacyDispatcherIsRemoved(GameTestHelper test) {
+        var id = MultiblockViewer.id("material_dispatcher");
+        test.assertFalse(BuiltInRegistries.BLOCK.keySet().contains(id), "Legacy dispatcher block must be absent");
+        test.assertFalse(BuiltInRegistries.ITEM.keySet().contains(id), "Legacy dispatcher item must be absent");
+        test.assertFalse(BuiltInRegistries.BLOCK_ENTITY_TYPE.keySet().contains(id), "Legacy dispatcher block entity type must be absent");
+        test.assertTrue(test.getLevel().getRecipeManager().byKey(id).isEmpty(), "Legacy dispatcher recipe must be absent");
+        test.assertTrue(BuiltInRegistries.ITEM.containsKey(MultiblockViewer.id("dispatch_receipt")),
+                "Existing encoded patterns must keep their dispatch request item");
+        test.succeed();
+    }
+
+    @PrefixGameTestTemplate(false)
     @GameTest(templateNamespace = "mbv_verification", template = "dispatch_empty", timeoutTicks = 400)
     public static void waitsForFullDelivery(GameTestHelper test) {
         var providerState = AEBlocks.PATTERN_PROVIDER.block().defaultBlockState()

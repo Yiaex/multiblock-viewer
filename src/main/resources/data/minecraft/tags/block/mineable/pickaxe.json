@@ -1,9 +1,0 @@
-{
-  "replace": false,
-  "values": [
-    {
-      "id": "multiblock_viewer:material_dispatcher",
-      "required": false
-    }
-  ]
-}

@@ -41,6 +41,8 @@ Place an **ME Pattern Provider** or an **AE2 Lightning Tech Pigmee Pattern Provi
 
 When a wireless destination disconnects, restoring it can resume delivery if ME storage has accepted no refund. A partial refund cancels the order once the provider has handled the remaining materials. Breaking a provider during a partial delivery also cancels its order. If the CPU chunk is unloaded, the result is saved until the CPU is available again.
 
-When migrating from a version that used the dispatcher block, finish or cancel old orders and move the destination next to the provider. Existing encoded patterns can be reused. Tianshu can be selected in the confirmation menu alongside Neo ECO 21.3.0. With Neo ECO 21.2.18, Viewer skips the ECO integration that requires the newer API.
+Version 0.2.9 removes the old Material Dispatcher block and its item. Before upgrading a world that used it, make room in its destination on the old version and let it dispatch any buffered items and fluids. Finish or cancel outstanding orders and back up the world. After upgrading, move the destination next to the provider. Existing encoded patterns can be reused.
+
+Tianshu can be selected in the confirmation menu alongside Neo ECO 21.3.0. With Neo ECO 21.2.18, Viewer skips the ECO integration that requires the newer API.
 
 For development, pass `-PwithAe2=true` to load AE2. Dedicated-server regression: `./gradlew -Pverify=dispatch -PwithAe2=true -PwithMi=false -PwithJei=false runGameTestServer`.
