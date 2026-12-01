@@ -6,7 +6,7 @@ Multiblock Viewer adds interactive multiblock previews to JEI on Minecraft 1.21.
 
 ## Installation
 
-Put `multiblock-viewer-0.2.2.jar` from [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) in the client's `mods` folder. Use Minecraft **1.21.1**, Java **21**, and NeoForge **21.1.200 or newer in the 21.1 series**. JEI 19.25.0.322 was used for verification. MI is optional. MI 2.5.13 requires NeoForge **21.1.238** or later in that series and its own dependencies. For preview only, the server can keep its existing mod configuration. AE2 dispatch requires the mod on both ends.
+Put the Multiblock Viewer JAR from [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) in the client's `mods` folder. Use Minecraft **1.21.1**, Java **21**, and NeoForge **21.1.200 or newer in the 21.1 series**. JEI 19.25.0.322 and 19.70.0.469 have been tested. MI is optional. MI 2.5.13 requires NeoForge **21.1.238** or later in that series and its own dependencies. For preview only, the server can keep its existing mod configuration. AE2 dispatch requires the mod on both ends.
 
 The preview interface follows the game's English or Simplified Chinese language setting.
 
@@ -31,6 +31,8 @@ The client configuration is stored in `config/multiblock_viewer-client.toml`. Th
 Multiblock Viewer uses the mod ID `multiblock_viewer`. See [LICENSE](LICENSE) for its MIT license.
 
 ### Optional AE2 material dispatch
+
+As of 0.2.3, dispatch supports AE2 **19.2.19 or newer in the 19.x series**. The structure viewer remains available with other AE2 versions.
 
 Install Multiblock Viewer and AE2 on both ends in multiplayer, and JEI on the client. From the ME Pattern Encoding Terminal, open a Viewer recipe, select the variant, click JEI’s **+**, and encode the processing pattern. The pattern uses the default bill of materials (visual-only preview substitutions are not exported). Fluids cost one bucket per source cell; flowing cells cost nothing extra.
 

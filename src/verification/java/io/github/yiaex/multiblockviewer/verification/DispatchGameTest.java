@@ -30,7 +30,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -38,7 +37,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @Mod(value = "mbv_verification", dist = Dist.DEDICATED_SERVER)
 public final class DispatchGameTest {
     public DispatchGameTest(IEventBus bus) {
-        if (ModList.get().isLoaded("ae2")) {
+        if (MultiblockViewer.supportsAe2Dispatch()) {
             bus.addListener(this::registerTests);
         }
     }

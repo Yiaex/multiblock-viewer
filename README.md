@@ -6,7 +6,7 @@ Multiblock Viewer 是 Minecraft 1.21.1 的 NeoForge 模组。它为 JEI 增加�
 
 ## 安装
 
-将从 [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) 下载的 `multiblock-viewer-0.2.2.jar` 放进客户端的 `mods` 目录。客户端需要 Minecraft **1.21.1**、Java **21** 和 NeoForge **21.1.200 起的 21.1 系列**。MI 2.5.13 自身需要 NeoForge **21.1.238** 或更高的 21.1 版本。JEI 使用 **19.25.0.322** 验证，MI 所需的 Grand Power、GuideME 等依赖按其发布页安装。仅使用预览时，服务器可以沿用原来的模组配置；启用 AE2 发配时两端均须安装本模组。
+将从 [GitHub Releases](https://github.com/Yiaex/multiblock-viewer/releases) 下载的 Multiblock Viewer JAR 放进客户端的 `mods` 目录。客户端需要 Minecraft **1.21.1**、Java **21** 和 NeoForge **21.1.200 起的 21.1 系列**。MI 2.5.13 自身需要 NeoForge **21.1.238** 或更高的 21.1 版本。已验证 JEI **19.25.0.322** 和 **19.70.0.469**，MI 所需的 Grand Power、GuideME 等依赖按其发布页安装。仅使用预览时，服务器可以沿用原来的模组配置；启用 AE2 发配时两端均须安装本模组。
 
 JEI 在场时启用预览。MI 在场时自动启用其结构适配器。选择简体中文或英文游戏语言即可切换界面。
 
@@ -41,6 +41,8 @@ JEI 在场时启用预览。MI 在场时自动启用其结构适配器。选择�
 本项目使用独立的 mod ID `multiblock_viewer` 与 Java 包 `io.github.yiaex.multiblockviewer`。MIB 的预览作为交互参考。MI 适配层读取 [MI 2.5.13](https://github.com/AztechMC/Modern-Industrialization/tree/2.5.13) 的运行时结构注册表和模型接口。Minecraft、NeoForge、MI、MIB、JEI 的代码和资源由各自的模组提供。
 
 ### AE2 材料发配（可选）
+
+从 0.2.3 起，发配支持 AE2 **19.2.19 起的 19.x 系列**。安装其他 AE2 版本时，结构预览仍可使用。
 
 1. 联机时请在客户端和服务端都安装 Multiblock Viewer 与 AE2；在客户端安装 JEI。
 2. 从 **ME 样板编码终端**打开 JEI 多方块预览，切到所需变体，点 JEI 的 **＋** 填入加工样板，再放入空白样板并点击编码。样板使用材料页列出的默认材料；预览中的临时替换不会改动清单。流体按每个源格 1 桶计入，流动格不额外计费。

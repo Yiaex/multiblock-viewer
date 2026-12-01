@@ -40,6 +40,7 @@ side="CLIENT"
 [[dependencies.multiblock_viewer]]
 modId="ae2"
 type="optional"
-versionRange="[19.2.20,20)"
+# Keep vanilla previews loadable when the optional integration does not support the installed AE2.
+versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"
