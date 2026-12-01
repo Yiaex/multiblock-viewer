@@ -6,12 +6,14 @@ import io.github.yiaex.multiblockviewer.discovery.Discovery;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientType;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -46,6 +48,7 @@ public final class ViewerJei implements IModPlugin {
         registration.addRecipeCategories(new PreviewCategory(registration.getJeiHelpers().getGuiHelper()));
     }
 
+
     @Override
     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
         if (MultiblockViewer.supportsAe2Dispatch()) {
@@ -68,6 +71,7 @@ public final class ViewerJei implements IModPlugin {
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
         runtime = jeiRuntime;
         PreviewMouse.install();
+        PreviewNavigation.install(runtime.getIngredientManager());
         var manager = jeiRuntime.getRecipeManager();
         var mibType = manager.getRecipeType(MIB_CATEGORY);
         Set<ResourceLocation> mibIds = mibType.map(type -> recipeIds(manager, type)).orElseGet(Set::of);
@@ -105,6 +109,7 @@ public final class ViewerJei implements IModPlugin {
     @Override
     public void onRuntimeUnavailable() {
         PreviewMouse.reset();
+        PreviewNavigation.reset();
         runtime = null;
         shown = List.of();
         recipes = List.of();
@@ -140,6 +145,10 @@ public final class ViewerJei implements IModPlugin {
         return !count.isEmpty() && count.chars().allMatch(Character::isDigit);
     }
 
+    static <T> Optional<ITypedIngredient<?>> typed(IIngredientType<T> type, T ingredient) {
+        return runtime == null ? Optional.empty() : runtime.getIngredientManager().createTypedIngredient(type, ingredient).map(hit -> hit);
+    }
+
     static void showItem(ItemStack item, boolean uses) {
         if (!item.isEmpty()) {
             showIngredient(VanillaTypes.ITEM_STACK, item, uses);
@@ -154,7 +163,8 @@ public final class ViewerJei implements IModPlugin {
         if (runtime != null) {
             var focus = runtime.getJeiHelpers().getFocusFactory().createFocus(
                     uses ? RecipeIngredientRole.INPUT : RecipeIngredientRole.OUTPUT, type, ingredient);
-            runtime.getRecipesGui().show(focus);
+            var gui = runtime.getRecipesGui();
+            PreviewNavigation.open(gui, () -> gui.show(focus));
         }
     }
 

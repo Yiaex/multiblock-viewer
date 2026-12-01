@@ -56,6 +56,29 @@ public final class VerificationJei implements IModPlugin {
             var manager = runtime.getRecipeManager();
             var viewer = manager.getRecipeType(VIEWER).orElseThrow();
             var visible = ids(manager, viewer);
+            if (mode.equals("rendering-bookmarks")) {
+                BookmarkVerification.run(runtime, viewer);
+                return;
+            }
+            if (mode.equals("rendering-navigation")) {
+                NavigationVerification.run(runtime, viewer);
+                return;
+            }
+            if (mode.equals("rendering-selection") || mode.equals("rendering-pack-trough")) {
+                Runnable done = Minecraft.getInstance()::stop;
+                if (mode.equals("rendering-pack-trough")) {
+                    var trough = Discovery.discover(Minecraft.getInstance().level.registryAccess()).stream()
+                            .filter(Discovery.Entry::fromMiAdapter)
+                            .map(Discovery.Entry::definition).filter(d -> d.id().getPath().equals("washing_trough"))
+                            .findFirst().orElseThrow();
+                    RenderFixtures.verifyWashingTrough(trough.variants().getFirst());
+                    require(visible.contains(trough.id()), "pack washing trough is visible in JEI");
+                    MultiblockViewer.LOG.info("MBV PACK TROUGH PASS: registered pack controller {}", trough.id());
+                    done = () -> capture(runtime, viewer, Map.of(trough.id(), "washing-trough.png"));
+                }
+                SelectionVerification.run(runtime, viewer, done);
+                return;
+            }
             if (mode.equals("rendering-terminals")) {
                 TerminalVerification.run(runtime, viewer);
                 return;
@@ -74,6 +97,7 @@ public final class VerificationJei implements IModPlugin {
                         checkFluidFocus(runtime, viewer, fluid);
                     }
                     require(visible.contains(RenderFixtures.PLACEMENTS), "placement fixture is visible in JEI");
+                    checkInspectorVariant(manager, viewer);
                     MultiblockViewer.LOG.info("MBV MATERIALS CHECK: multi-cell, waterlogging and JEI fluid uses passed");
                 }
                 if (withMi && !mode.equals("rendering-before")) {
@@ -164,7 +188,7 @@ public final class VerificationJei implements IModPlugin {
             } else {
                 capture(runtime, viewer, screenshots);
             }
-        } catch (AssertionError | RuntimeException error) {
+        } catch (AssertionError | ReflectiveOperationException | RuntimeException error) {
             MultiblockViewer.LOG.error("MBV VERIFICATION FAIL " + mode, error);
             Minecraft.getInstance().stop();
         }
@@ -247,6 +271,43 @@ public final class VerificationJei implements IModPlugin {
         require(manager.createRecipeLookup(type).limitFocus(List.of(focus)).get()
                 .anyMatch(recipe -> RenderFixtures.LIQUID.equals(category.getRegistryName(recipe))),
                 "JEI fluid uses must locate the structure for " + BuiltInRegistries.FLUID.getKey(fluid.fluid()));
+    }
+
+    private static <T> void checkInspectorVariant(IRecipeManager manager, RecipeType<T> type) {
+        var category = manager.getRecipeCategory(type);
+        var recipe = manager.createRecipeLookup(type).get()
+                .filter(entry -> RenderFixtures.PLACEMENTS.equals(category.getRegistryName(entry))).findFirst().orElseThrow();
+        // Exercise the same state transitions as the JEI tab and variant buttons.
+        // These are internal to the Viewer module and are not part of the provider API.
+        try {
+            var tab = recipe.getClass().getDeclaredMethod("tab", boolean.class);
+            var change = recipe.getClass().getDeclaredMethod("changeVariant", int.class);
+            var selected = recipe.getClass().getDeclaredField("selected");
+            tab.setAccessible(true);
+            change.setAccessible(true);
+            selected.setAccessible(true);
+            tab.invoke(recipe, true);
+            change.invoke(recipe, 1);
+            var cell = (MultiblockCell) selected.get(recipe);
+            require(cell != null && cell.role() == MultiblockCell.Role.CONTROLLER
+                    && cell.position().equals(new BlockPos(6, 2, 0)), "inspector selects the second variant's controller");
+            tab.invoke(recipe, false);
+            change.invoke(recipe, -1);
+            require(selected.get(recipe) == null, "changing variant in materials tab clears the old selection");
+            var visible = recipe.getClass().getDeclaredMethod("visible");
+            var select = recipe.getClass().getDeclaredMethod("selectInView", MultiblockCell.class);
+            visible.setAccessible(true);
+            select.setAccessible(true);
+            var cells = ((List<?>) visible.invoke(recipe)).stream().map(MultiblockCell.class::cast).toList();
+            var foot = cells.stream().filter(c -> c.position().equals(new BlockPos(2, 0, 2))).findFirst().orElseThrow();
+            var head = cells.stream().filter(c -> c.position().equals(new BlockPos(2, 0, 1))).findFirst().orElseThrow();
+            select.invoke(recipe, foot);
+            require(selected.get(recipe) == foot, "clicking the foot selects the bed placement");
+            select.invoke(recipe, head);
+            require(selected.get(recipe) == null, "clicking the head deselects the same bed");
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError("Could not exercise JEI variant selection", error);
+        }
     }
 
     private static <T> void show(IJeiRuntime runtime, RecipeType<T> type, ResourceLocation id) {

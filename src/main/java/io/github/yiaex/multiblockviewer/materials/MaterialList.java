@@ -9,6 +9,12 @@ import java.util.List;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.CandleBlock;
+import net.minecraft.world.level.block.PinkPetalsBlock;
+import net.minecraft.world.level.block.SeaPickleBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.TurtleEggBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.material.FlowingFluid;
@@ -36,9 +42,7 @@ public final class MaterialList {
 
         void add(PlacementLayout.Placement placement) {
             anchors.add(placement.anchor());
-            var state = placement.anchor().state();
-            int quantity = state.hasProperty(BlockStateProperties.SLAB_TYPE)
-                    && state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE ? 2 : 1;
+            int quantity = placementQuantity(placement.anchor().state());
             count += quantity;
             if (placement.anchor().rule().alternatives().stream()
                     .anyMatch(alternative -> placement.cells().stream().allMatch(cell -> cell.rule().alternatives().stream()
@@ -54,6 +58,18 @@ public final class MaterialList {
     }
 
     private MaterialList() {}
+
+    private static int placementQuantity(BlockState state) {
+        return switch (state.getBlock()) {
+            case CandleBlock candle -> state.getValue(CandleBlock.CANDLES);
+            case SeaPickleBlock pickle -> state.getValue(SeaPickleBlock.PICKLES);
+            case TurtleEggBlock egg -> state.getValue(TurtleEggBlock.EGGS);
+            case PinkPetalsBlock petals -> state.getValue(PinkPetalsBlock.AMOUNT);
+            case SnowLayerBlock snow -> state.getValue(SnowLayerBlock.LAYERS);
+            default -> state.hasProperty(BlockStateProperties.SLAB_TYPE)
+                    && state.getValue(BlockStateProperties.SLAB_TYPE) == SlabType.DOUBLE ? 2 : 1;
+        };
+    }
 
     public static List<Line> count(List<MultiblockCell> cells) {
         return count(PlacementLayout.resolve(cells));

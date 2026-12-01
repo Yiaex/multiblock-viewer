@@ -54,6 +54,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.lighting.LevelLightEngine;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -69,6 +70,7 @@ public final class PreviewWorld implements LevelAccessor {
     private final Map<BlockPos, FluidState> fluids = new HashMap<>();
     private final Map<BlockPos, BlockEntity> entities = new HashMap<>();
     private final Map<BlockPos, ModelData> modelData = new HashMap<>();
+    private Set<BlockPos> visibleDuringFluidBake;
     private final RegistryAccess registries;
     private final FeatureFlagSet features;
     private final Holder<Biome> biome;
@@ -224,23 +226,57 @@ public final class PreviewWorld implements LevelAccessor {
 
     @Override
     public BlockState getBlockState(BlockPos pos) {
-        return states.getOrDefault(pos, Blocks.AIR.defaultBlockState());
+        if (!isVisible(pos)) return Blocks.AIR.defaultBlockState();
+        var state = states.getOrDefault(pos, Blocks.AIR.defaultBlockState());
+        if (visibleDuringFluidBake != null && state.isAir()) {
+            var override = fluids.get(pos);
+            if (override != null && !override.isEmpty()) return override.createLegacyBlock();
+        }
+        return state;
     }
 
     @Override
     public FluidState getFluidState(BlockPos pos) {
+        if (!isVisible(pos)) {
+            return Fluids.EMPTY.defaultFluidState();
+        }
         var fluid = fluids.get(pos);
         return fluid == null ? getBlockState(pos).getFluidState() : fluid;
     }
 
     @Override
     public BlockEntity getBlockEntity(BlockPos pos) {
-        return entities.get(pos);
+        return isVisible(pos) ? entities.get(pos) : null;
     }
 
     @Override
     public ModelData getModelData(BlockPos pos) {
-        return modelData.getOrDefault(pos, ModelData.EMPTY);
+        return isVisible(pos) ? modelData.getOrDefault(pos, ModelData.EMPTY) : ModelData.EMPTY;
+    }
+
+    // The fluid tessellator must see cut-away neighbors as air. Block models and adapters
+    // outside this synchronous pass continue to use the complete, connected structure.
+    void withVisibleCells(Set<BlockPos> visible, Runnable bake) {
+        var previous = visibleDuringFluidBake;
+        visibleDuringFluidBake = visible;
+        try {
+            bake.run();
+        } finally {
+            visibleDuringFluidBake = previous;
+        }
+    }
+
+    private boolean isVisible(BlockPos pos) {
+        return visibleDuringFluidBake == null || visibleDuringFluidBake.contains(pos);
+    }
+
+    void addStream(BlockPos pos, FluidState fluid) {
+        fluids.put(pos, fluid);
+        try {
+            states.put(pos, fluid.createLegacyBlock());
+        } catch (RuntimeException | LinkageError error) {
+            PreviewRenderer.report(Blocks.AIR.defaultBlockState(), "fluid channel block", error);
+        }
     }
 
     @Override

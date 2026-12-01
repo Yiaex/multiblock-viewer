@@ -1,7 +1,11 @@
 package io.github.yiaex.multiblockviewer.jei;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import mezz.jei.api.ingredients.ITypedIngredient;
+import mezz.jei.api.runtime.IRecipesGui;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -14,13 +18,13 @@ import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
-/** A press in a viewport owns the entire left-button gesture. */
+/** Keeps the preview's mouse gestures ahead of JEI's generic actions on ingredient slots. */
 final class PreviewMouse {
     private static final double DRAG_THRESHOLD_SQUARED = 16;
     private static final List<Viewport> viewports = new ArrayList<>();
     private static Screen screen;
-    private static Gesture gesture;
-    private static boolean ownsRelease;
+    private static final Gesture[] gestures = new Gesture[2];
+    private static final boolean[] ownsRelease = new boolean[2];
     private static boolean installed;
 
     private PreviewMouse() {}
@@ -36,6 +40,14 @@ final class PreviewMouse {
             return x >= left && x < right && y >= top && y < bottom;
         }
 
+        double recipeX(double x) {
+            return localX + (x - left) * width / (right - left);
+        }
+
+        double recipeY(double y) {
+            return localY + (y - top) * height / (bottom - top);
+        }
+
         boolean sameView(Viewport other) {
             return other.recipe == recipe && other.variant == variant && other.layered == layered
                     && other.left == left && other.top == top && other.right == right && other.bottom == bottom;
@@ -44,16 +56,24 @@ final class PreviewMouse {
 
     private static final class Gesture {
         final Viewport viewport;
-        final double startX;
-        final double startY;
+        final boolean model;
+        final boolean right;
+        final boolean shift;
+        final boolean inspector;
+        final int page;
         double x;
         double y;
         boolean dragging;
 
-        Gesture(Viewport viewport, double x, double y) {
+        Gesture(Viewport viewport, double x, double y, boolean model, boolean right, boolean shift) {
             this.viewport = viewport;
-            this.startX = this.x = x;
-            this.startY = this.y = y;
+            this.x = x;
+            this.y = y;
+            this.model = model;
+            this.right = right;
+            this.shift = shift;
+            this.inspector = viewport.recipe.inspector;
+            this.page = viewport.recipe.page;
         }
 
         void move(double nextX, double nextY) {
@@ -65,6 +85,7 @@ final class PreviewMouse {
                 }
                 dragging = true;
             }
+            if (!model) return;
             var recipe = viewport.recipe;
             recipe.yaw = (recipe.yaw + (float) dx) % 360;
             if (!recipe.layered) {
@@ -76,10 +97,12 @@ final class PreviewMouse {
 
         void release(double nextX, double nextY) {
             move(nextX, nextY);
-            if (!dragging && viewport.contains(nextX, nextY)) {
-                viewport.selection.select(viewport.localX + (nextX - viewport.left) * viewport.width
-                                / (viewport.right - viewport.left),
-                        viewport.localY + (nextY - viewport.top) * viewport.height / (viewport.bottom - viewport.top));
+            if (dragging) return;
+            if (model && viewport.contains(nextX, nextY)) {
+                viewport.selection.select(viewport.recipeX(nextX), viewport.recipeY(nextY));
+            } else if (!model && viewport.recipe.inspector == inspector && viewport.recipe.page == page
+                    && PreviewCategory.clickMaterial(viewport.recipe, viewport.recipeX(nextX), viewport.recipeY(nextY), right, shift, true)) {
+                PreviewCategory.clickMaterial(viewport.recipe, viewport.recipeX(x), viewport.recipeY(y), right, shift, false);
             }
         }
     }
@@ -107,27 +130,42 @@ final class PreviewMouse {
                 topLeft.x, topLeft.y, bottomRight.x, bottomRight.y, selection));
     }
 
+    static Optional<ITypedIngredient<?>> typedIngredientAt(double x, double y) {
+        if (!(screen instanceof IRecipesGui) || Minecraft.getInstance().screen != screen) {
+            return Optional.empty();
+        }
+        for (int i = viewports.size() - 1; i >= 0; i--) {
+            var viewport = viewports.get(i);
+            var ingredient = PreviewCategory.ingredientAt(viewport.recipe, viewport.recipeX(x), viewport.recipeY(y));
+            if (ingredient.isPresent()) {
+                return ingredient;
+            }
+        }
+        return Optional.empty();
+    }
+
     private static void beginFrame(ScreenEvent.Render.Pre event) {
         if (screen != event.getScreen()) {
-            gesture = null;
+            Arrays.fill(gestures, null);
             screen = event.getScreen();
         }
         viewports.clear();
     }
 
     private static void endFrame(ScreenEvent.Render.Post event) {
-        if (gesture != null) {
-            if (!Minecraft.getInstance().isWindowActive() || viewports.stream().noneMatch(gesture.viewport::sameView)) {
-                gesture = null;
-            }
+        for (int i = 0; i < gestures.length; i++) {
+            var gesture = gestures[i];
+            if (gesture != null && viewports.stream().noneMatch(gesture.viewport::sameView)) gestures[i] = null;
         }
     }
 
     private static void mouseDragged(ScreenEvent.MouseDragged.Pre event) {
-        if (!ownsRelease || event.getMouseButton() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        int button = event.getMouseButton();
+        if (button < 0 || button >= gestures.length || !ownsRelease[button]) {
             return;
         }
         event.setCanceled(true);
+        var gesture = gestures[button];
         if (gesture != null && event.getScreen() == screen && Minecraft.getInstance().isWindowActive()) {
             gesture.move(event.getMouseX(), event.getMouseY());
         }
@@ -141,30 +179,29 @@ final class PreviewMouse {
 
     private static void checkFocus(ClientTickEvent.Post event) {
         var minecraft = Minecraft.getInstance();
-        if (gesture != null && (!minecraft.isWindowActive() || minecraft.screen != screen)) {
-            gesture = null;
+        if (!minecraft.isWindowActive() || minecraft.screen != screen) {
+            Arrays.fill(gestures, null);
         }
     }
 
     static void reset() {
         // The original press was consumed. Still consume its eventual release after cancellation.
-        gesture = null;
+        Arrays.fill(gestures, null);
         screen = null;
         viewports.clear();
         PreviewCategory.clearScenes();
     }
 
     private static void mouseButton(InputEvent.MouseButton.Pre event) {
-        if (event.getButton() != GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            return;
-        }
-        if (event.getAction() == GLFW.GLFW_RELEASE && ownsRelease) {
+        int button = event.getButton();
+        if (button < 0 || button >= gestures.length) return;
+        if (event.getAction() == GLFW.GLFW_RELEASE && ownsRelease[button]) {
             event.setCanceled(true);
-            ownsRelease = false;
-            var ended = gesture;
-            gesture = null;
+            ownsRelease[button] = false;
+            var ended = gestures[button];
+            gestures[button] = null;
             var minecraft = Minecraft.getInstance();
-            if (ended != null && minecraft.screen == screen && minecraft.isWindowActive()
+            if (ended != null && minecraft.screen == screen && minecraft.getOverlay() == null && minecraft.isWindowActive()
                     && viewports.stream().anyMatch(ended.viewport::sameView)) {
                 ended.release(mouseX(), mouseY());
             }
@@ -173,19 +210,22 @@ final class PreviewMouse {
         if (event.getAction() != GLFW.GLFW_PRESS) {
             return;
         }
-        gesture = null;
-        ownsRelease = false;
+        gestures[button] = null;
+        ownsRelease[button] = false;
         var minecraft = Minecraft.getInstance();
         if (minecraft.screen != screen || minecraft.getOverlay() != null || !minecraft.isWindowActive()) {
             return;
         }
         double x = mouseX();
         double y = mouseY();
+        boolean right = button == GLFW.GLFW_MOUSE_BUTTON_RIGHT;
+        boolean shift = (event.getModifiers() & GLFW.GLFW_MOD_SHIFT) != 0;
         for (int i = viewports.size() - 1; i >= 0; i--) {
             var viewport = viewports.get(i);
-            if (viewport.contains(x, y)) {
-                gesture = new Gesture(viewport, x, y);
-                ownsRelease = true;
+            boolean model = !right && viewport.contains(x, y);
+            if (model || PreviewCategory.clickMaterial(viewport.recipe, viewport.recipeX(x), viewport.recipeY(y), right, shift, true)) {
+                gestures[button] = new Gesture(viewport, x, y, model, right, shift);
+                ownsRelease[button] = true;
                 event.setCanceled(true);
                 break;
             }

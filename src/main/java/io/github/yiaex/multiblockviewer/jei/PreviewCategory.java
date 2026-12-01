@@ -9,6 +9,8 @@ import io.github.yiaex.multiblockviewer.rendering.PreviewRenderer;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
+import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
 import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
@@ -17,6 +19,7 @@ import mezz.jei.api.gui.inputs.IJeiInputHandler;
 import mezz.jei.api.gui.inputs.IJeiUserInput;
 import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
@@ -56,6 +59,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
     private static final int MATERIAL_Y = 54;
     private static final int ALTERNATIVE_Y = 98;
     private static final int ALTERNATIVE_X = 152;
+    private static final Rect INSPECTED_ICON = new Rect(152, 53, 17, 17);
     private static final int CACHED_SCENES = 4;
     private static final LinkedHashMap<PreviewRecipe, CachedScene> SCENES = new LinkedHashMap<>(8, 0.75f, true);
 
@@ -101,10 +105,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
     public void setRecipe(IRecipeLayoutBuilder layout, PreviewRecipe recipe, IFocusGroup focuses) {
         var controller = recipe.definition().controllerItem();
         layout.addOutputSlot(5, 7).addItemStack(controller);
-        var ingredients = layout.addInvisibleIngredients(RecipeIngredientRole.INPUT);
-        ingredients.addItemStack(controller);
-        ingredients.addItemStacks(recipe.inputs);
-        ingredients.addIngredients(NeoForgeTypes.FLUID_STACK, recipe.fluidInputs);
+        new PreviewIngredientWidget(recipe).addSlots(layout);
     }
 
     @Override
@@ -145,9 +146,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
     public void draw(PreviewRecipe recipe, IRecipeSlotsView slots, GuiGraphics g, double x, double y) {
         PreviewMouse.addViewport(recipe, g, VIEW.x(), VIEW.y(), VIEW.w(), VIEW.h(), (localX, localY) -> {
             var hit = PreviewRenderer.pick(scene(recipe), view(recipe), localX, localY);
-            if (hit != null) {
-                recipe.inspect(hit);
-            }
+            recipe.selectInView(hit);
         });
         g.fill(0, 0, WIDTH, HEIGHT, 0xff17242d);
         g.fill(3, 4, 23, 26, 0xff293b45);
@@ -308,6 +307,10 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 return true;
             }
         }
+        return clickMaterial(recipe, x, y, right, shift, simulate);
+    }
+
+    static boolean clickMaterial(PreviewRecipe recipe, double x, double y, boolean right, boolean shift, boolean simulate) {
         if (recipe.inspector) {
             var candidate = alternative(recipe, x, y);
             if (candidate != null) {
@@ -316,7 +319,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 }
                 return true;
             }
-            if (recipe.selected != null && new Rect(152, 53, 17, 17).contains(x, y)) {
+            if (recipe.selected != null && INSPECTED_ICON.contains(x, y)) {
                 var item = new ItemStack(recipe.selected.state().getBlock());
                 if (!item.isEmpty()) {
                     if (!simulate) {
@@ -361,6 +364,10 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
 
     @Override
     public void getTooltip(ITooltipBuilder tip, PreviewRecipe recipe, IRecipeSlotsView slots, double x, double y) {
+        addHoverTooltip(tip, recipe, x, y);
+    }
+
+    static void addHoverTooltip(ITooltipBuilder tip, PreviewRecipe recipe, double x, double y) {
         for (Tool tool : Tool.values()) {
             if (tool.bounds.contains(x, y)) {
                 tip.add(Component.translatable("mbv.tool." + tool.name().toLowerCase(Locale.ROOT)));
@@ -395,7 +402,9 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 if (issue != null) {
                     tip.add(issue.copy().withColor(0xffffb86b));
                 }
-                tip.add(Component.translatable("mbv.inspect_hint"));
+                tip.add(Component.translatable(recipe.selectedPlacement(cell) ? "mbv.deselect_hint" : "mbv.inspect_hint"));
+            } else if (recipe.selected != null) {
+                tip.add(Component.translatable("mbv.deselect_hint"));
             }
         } else if (recipe.inspector && recipe.selected != null) {
             var candidate = alternative(recipe, x, y);
@@ -428,6 +437,42 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 tip.add(Component.translatable(x < 170 ? "mbv.item_hint" : "mbv.locate_hint"));
             }
         }
+    }
+
+    static Optional<ITypedIngredient<?>> ingredientAt(PreviewRecipe recipe, double x, double y) {
+        if (VIEW.contains(x, y)) {
+            var cell = PreviewRenderer.pick(scene(recipe), view(recipe), x, y);
+            if (cell != null) {
+                return cellIngredient(recipe, cell, true);
+            }
+        } else if (recipe.inspector) {
+            var candidate = alternative(recipe, x, y);
+            if (candidate != null) {
+                return ViewerJei.typed(VanillaTypes.ITEM_STACK, candidate.item());
+            }
+            if (recipe.selected != null && INSPECTED_ICON.contains(x, y)) {
+                return cellIngredient(recipe, recipe.selected, false);
+            }
+        } else {
+            int index = materialAt(recipe, x, y);
+            if (index >= 0) {
+                return switch (recipe.pattern().materials().get(index)) {
+                    case ItemLine item -> ViewerJei.typed(VanillaTypes.ITEM_STACK, new ItemStack(item.item()));
+                    case FluidLine fluid -> ViewerJei.typed(NeoForgeTypes.FLUID_STACK, fluid.stack());
+                };
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<ITypedIngredient<?>> cellIngredient(PreviewRecipe recipe, MultiblockCell cell,
+                                                                boolean usePreviewState) {
+        var state = usePreviewState ? recipe.replacements().getOrDefault(cell.position(), cell.state()) : cell.state();
+        if (state.getBlock().asItem() != Items.AIR) {
+            return ViewerJei.typed(VanillaTypes.ITEM_STACK, new ItemStack(state.getBlock()));
+        }
+        var fluid = recipe.pattern().fluidAt(cell);
+        return fluid == null ? Optional.empty() : ViewerJei.typed(NeoForgeTypes.FLUID_STACK, fluid.stack());
     }
 
     private static int materialAt(PreviewRecipe recipe, double x, double y) {
@@ -467,7 +512,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 SCENES.pollFirstEntry();
             }
         }
-        cached.scene().select(recipe.visible());
+        cached.scene().select(recipe.visible(), recipe.layered ? recipe.layer : null, recipe.isolate ? recipe.highlight : null);
         return cached.scene();
     }
 
@@ -575,4 +620,3 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
         }
     }
 }
-

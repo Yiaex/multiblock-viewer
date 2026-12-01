@@ -14,9 +14,10 @@ The preview interface follows the game's English or Simplified Chinese language 
 
 1. Find a controller in JEI and open its recipes or uses. Select the spyglass category. Material uses can also lead to the structures that require them.
 2. Drag the model to rotate it. Scroll or use the zoom buttons. Use the Y controls to step through layers and the view toggle to return to the full structure.
-3. Cycle the role button to highlight controllers, hatches, casings, and other positions. Click a position to inspect its coordinates and the material rules it accepts.
-4. The materials list shows item counts and the number of replaceable items. A bed or door counts as one item. Fluid entries show source and flowing cells. Waterlogged blocks contribute to both the item and fluid totals.
+3. Cycle the role button to highlight controllers, hatches, casings, and other positions. Click a block to inspect its coordinates and material rules. Click the same block again or click empty space in the model view to clear the selection.
+4. The materials list shows item counts and the number of replaceable items. A bed or door counts as one item. Fluid entries count the source and flowing cells specified by the structure. Waterlogged blocks contribute to both the item and fluid totals. Flow spreading through an open channel in the preview requires no extra buckets.
 5. Click a material name to locate it, click its icon for recipes, or right-click for uses. Shift-click an eligible substitute to preview it. Use the catalog to search by name, ID, or variant.
+6. Hover over a material icon or name and press the JEI bookmark key (default `A`) to bookmark it. To remove it, hover over its entry in the JEI bookmark list and press the same key. After opening recipes or uses from the preview, press `Esc` to go back one step at a time.
 
 ## Compatibility and development
 
@@ -36,8 +37,10 @@ As of 0.2.3, dispatch supports AE2 **19.2.19 or newer in the 19.x series**. The 
 
 Install Multiblock Viewer and AE2 on both ends in multiplayer, and JEI on the client. Open a Viewer recipe from the ME Pattern Encoding Terminal, the AE2WTLib Wireless Pattern Encoding Terminal, or either AE2 Lightning Tech Tianshu Pattern Encoding Terminal. Select the variant, click JEI’s **+**, provide a blank pattern, and press Encode. Tianshu switches to standard processing and draws blank patterns from ME network storage. The pattern uses the default bill of materials. Fluid sources cost one bucket per cell.
 
-Place a **directional ME Pattern Provider** facing a **Multiblock Material Dispatcher**, with the destination directly opposite the provider. Use a destination face that accepts the required items, fluids, or both. Request the named Material Dispatch Request directly from the ME terminal. The original crafting CPU credits each batch after the destination accepts every material and closes the order when all batches arrive. The request entry serves as the order selector. Right-click the dispatcher to check progress.
+Place an **ME Pattern Provider** or an **AE2 Lightning Tech Pigmee Pattern Provider** directly against the destination, facing its input side. For AE2 Lightning Tech's Overloaded or Extended Overloaded Pattern Provider in wireless mode, bind the destination's input face. That face must accept the required items, fluids, or both. Request the named Material Dispatch Request from the ME terminal. The original crafting CPU credits each batch after the destination accepts all its materials and closes the order automatically after the last batch.
 
-Complete or cancel jobs started on an older version before upgrading. Existing encoded dispatch patterns can be used to start new jobs.
+When a wireless destination disconnects, restoring it can resume delivery if ME storage has accepted no refund. A partial refund cancels the order once the provider has handled the remaining materials. Breaking a provider during a partial delivery also cancels its order. If the CPU chunk is unloaded, the result is saved until the CPU is available again.
+
+When migrating from a version that used the dispatcher block, finish or cancel old orders and move the destination next to the provider. Existing encoded patterns can be reused. Tianshu can be selected in the confirmation menu alongside Neo ECO 21.3.0. With Neo ECO 21.2.18, Viewer skips the ECO integration that requires the newer API.
 
 For development, pass `-PwithAe2=true` to load AE2. Dedicated-server regression: `./gradlew -Pverify=dispatch -PwithAe2=true -PwithMi=false -PwithJei=false runGameTestServer`.

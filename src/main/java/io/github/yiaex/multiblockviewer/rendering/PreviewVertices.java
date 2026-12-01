@@ -7,7 +7,9 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.client.textures.FluidSpriteCache;
 
 /** Records vertices until a model draw completes. */
 final class PreviewVertices implements VertexConsumer {
@@ -23,6 +25,7 @@ final class PreviewVertices implements VertexConsumer {
     private final int y;
     private final int z;
     private Vertex last;
+    private TextureAtlasSprite[] fluidSprites;
 
     PreviewVertices(BlockPos pos) {
         x = pos.getX() & 15;
@@ -32,12 +35,17 @@ final class PreviewVertices implements VertexConsumer {
 
     static PreviewVertices liquid(PreviewWorld world, BlockPos pos) {
         var mesh = new PreviewVertices(pos);
+        mesh.fluidSprites = FluidSpriteCache.getFluidSprites(world, pos, world.getFluidState(pos));
         Minecraft.getInstance().getBlockRenderer().renderLiquid(pos, world, mesh,
                 world.getBlockState(pos), world.getFluidState(pos));
         if (mesh.vertices.size() % 4 != 0) {
             throw new IllegalArgumentException("Fluid renderer emitted an incomplete quad");
         }
         return mesh;
+    }
+
+    TextureAtlasSprite[] fluidSprites() {
+        return fluidSprites;
     }
 
     int faceCount() {

@@ -96,6 +96,11 @@ if (verificationMode.isPresent()) {
 
 dependencies {
     compileOnly "maven.modrinth:ae2:${ae2_version}"
+    compileOnly("maven.modrinth:ae2-lightning-tech:OkvUBTmh") { transitive = false }
+    compileOnly("maven.modrinth:thunderbolt-core:i3H7uX2O") { transitive = false }
+    compileOnly("maven.modrinth:advancedae:ablTMAjP") { transitive = false }
+    compileOnly("maven.modrinth:neoecoae:vBDKqp5n") { transitive = false }
+    compileOnly("maven.modrinth:ldlib:Zrj8M2XK") { transitive = false }
     if (withAe2.get()) {
         runtimeOnly "maven.modrinth:ae2:${ae2_version}"
     }

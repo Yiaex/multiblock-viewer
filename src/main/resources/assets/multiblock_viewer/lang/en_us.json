@@ -53,6 +53,7 @@
   "mbv.count": "%s in this variant",
   "mbv.material_count": "%s total · %s fixed · %s replaceable",
   "mbv.inspect_hint": "Click to inspect this position",
+  "mbv.deselect_hint": "Click to clear the selection",
   "mbv.item_hint": "Left click for recipes · Right click for uses",
   "mbv.locate_hint": "Click to locate the next occurrence",
   "mbv.model.limited": "Some visual details are unavailable (%s).",

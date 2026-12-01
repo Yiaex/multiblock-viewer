@@ -44,6 +44,9 @@ public final class VerificationMod {
         } else if ("no-jei".equals(System.getProperty("mbv.verification"))) {
             NeoForge.EVENT_BUS.addListener(this::checkWithoutJei);
         } else if (System.getProperty("mbv.verification", "").startsWith("rendering")) {
+            if ("rendering-bookmarks".equals(System.getProperty("mbv.verification"))) {
+                MultiblockViewerApi.registerProvider(id("bookmarks"), (registries, output) -> output.accept(BookmarkVerification.fixture()));
+            }
             MultiblockViewerApi.registerProvider(id("rendering"), (registries, output) ->
                     RenderFixtures.definitions().forEach(output));
         }

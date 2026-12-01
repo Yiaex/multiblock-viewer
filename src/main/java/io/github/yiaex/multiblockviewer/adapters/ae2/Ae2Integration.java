@@ -1,17 +1,16 @@
 package io.github.yiaex.multiblockviewer.adapters.ae2;
 
-import appeng.api.AECapabilities;
 import io.github.yiaex.multiblockviewer.MultiblockViewer;
+import io.github.yiaex.multiblockviewer.compat.EcoDispatchApi;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
-import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.fml.ModList;
+import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -27,8 +26,6 @@ public final class Ae2Integration {
 
     static final DeferredBlock<DispatcherBlock> DISPATCHER =
             BLOCKS.register("material_dispatcher", () -> new DispatcherBlock(BlockBehaviour.Properties.ofFullCopy(Blocks.IRON_BLOCK)));
-    static final DeferredItem<BlockItem> DISPATCHER_ITEM =
-            ITEMS.registerSimpleBlockItem(DISPATCHER);
     static final DeferredHolder<BlockEntityType<?>, BlockEntityType<DispatcherEntity>> DISPATCHER_ENTITY =
             ENTITIES.register("material_dispatcher", () -> BlockEntityType.Builder.of(DispatcherEntity::new, DISPATCHER.get()).build(null));
     static final DeferredItem<Item> RECEIPT =
@@ -37,16 +34,20 @@ public final class Ae2Integration {
     private Ae2Integration() {}
 
     public static void register(IEventBus bus) {
+        // Preserve registered IDs for dispatchers placed or stored by older versions.
+        ITEMS.registerSimpleBlockItem(DISPATCHER);
         BLOCKS.register(bus);
         ITEMS.register(bus);
         ENTITIES.register(bus);
-        bus.addListener(Ae2Integration::capabilities);
         bus.addListener(Ae2Integration::network);
-        bus.addListener(Ae2Integration::creative);
+        NeoForge.EVENT_BUS.addListener(RemovedDispatches::retry);
+        if (ModList.get().isLoaded("ae2lt") && EcoDispatchApi.isAvailable()) {
+            bus.addListener(Ae2Integration::registerTianshuPlanning);
+        }
     }
 
-    private static void capabilities(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(AECapabilities.CRAFTING_MACHINE, DISPATCHER_ENTITY.get(), (entity, side) -> entity);
+    private static void registerTianshuPlanning(FMLCommonSetupEvent event) {
+        event.enqueueWork(TianshuEcoPlanning::register);
     }
 
     private static void network(RegisterPayloadHandlersEvent event) {
@@ -54,9 +55,4 @@ public final class Ae2Integration {
                 WriteDispatchPattern::handle);
     }
 
-    private static void creative(BuildCreativeModeTabContentsEvent event) {
-        if (event.getTabKey().equals(CreativeModeTabs.REDSTONE_BLOCKS)) {
-            event.accept(DISPATCHER_ITEM);
-        }
-    }
 }

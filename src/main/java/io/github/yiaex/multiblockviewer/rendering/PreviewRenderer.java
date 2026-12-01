@@ -11,10 +11,12 @@ import io.github.yiaex.multiblockviewer.api.MultiblockViewerApi;
 import io.github.yiaex.multiblockviewer.api.PreviewRenderAdapter;
 import io.github.yiaex.multiblockviewer.materials.PlacementLayout;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.ToIntFunction;
 import java.util.stream.Collectors;
@@ -31,6 +33,7 @@ import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.blockentity.BedRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -122,17 +125,26 @@ public final class PreviewRenderer {
     }
 
     public static final class Scene {
+        private static final int CACHED_FLUID_SELECTIONS = 4;
         private final int modelGeneration = generation;
         private final PreviewWorld world;
+        private final Map<BlockPos, PreviewStreams.Segment> streams;
         private final Map<BlockPos, RenderCell> cells = new LinkedHashMap<>();
         private List<MultiblockCell> filter;
+        private Integer visibleLayer;
+        private MultiblockCell.Role isolatedRole;
         private List<RenderCell> visible = List.of();
         private Set<BlockPos> positions = Set.of();
         private final Map<RenderType, List<Geometry>> opaque = new LinkedHashMap<>();
         private final Map<RenderType, List<Geometry>> translucent = new LinkedHashMap<>();
+        private final LinkedHashMap<Set<BlockPos>, Map<BlockPos, PreviewVertices>> fluidSelections =
+                new LinkedHashMap<>(8, 0.75f, true);
+        private Map<BlockPos, PreviewVertices> selectedFluids = Map.of();
+        private final Set<TextureAtlasSprite> visibleFluidSprites = new HashSet<>();
 
-        private Scene(PreviewWorld world) {
+        private Scene(PreviewWorld world, Map<BlockPos, PreviewStreams.Segment> streams) {
             this.world = world;
+            this.streams = streams;
         }
 
         public boolean stale() {
@@ -140,26 +152,82 @@ public final class PreviewRenderer {
         }
 
         public void select(List<MultiblockCell> filter) {
-            if (this.filter == filter) {
+            select(filter, null, null);
+        }
+
+        public void select(List<MultiblockCell> filter, Integer layer, MultiblockCell.Role role) {
+            if (this.filter == filter && Objects.equals(visibleLayer, layer) && isolatedRole == role) {
                 return;
             }
             this.filter = filter;
+            visibleLayer = layer;
+            isolatedRole = role;
             visible = filter.stream().map(cell -> cells.get(cell.position())).toList();
-            positions = filter.stream().map(MultiblockCell::position).collect(Collectors.toUnmodifiableSet());
+            positions = filter.stream().map(MultiblockCell::position).collect(Collectors.toCollection(HashSet::new));
+            streams.forEach((pos, segment) -> {
+                if ((layer == null || pos.getY() == layer) && (role == null || segment.roles().contains(role))) {
+                    positions.add(pos);
+                }
+            });
             opaque.clear();
             translucent.clear();
+            selectedFluids = fluidMeshes();
             for (var cell : visible) {
-                cell.layers.forEach((layer, geometry) -> {
-                    var batches = isTranslucent(layer) ? translucent : opaque;
-                    var type = RenderTypeHelper.getEntityRenderType(layer, false);
+                cell.layers.forEach((renderLayer, geometry) -> {
                     var faces = geometry.faces.stream()
                             .filter(face -> face.hiddenBy == null || !positions.contains(face.hiddenBy)).toList();
-                    if (!faces.isEmpty() || geometry.fluid != null) {
-                        batches.computeIfAbsent(type, ignored -> new ArrayList<>())
-                                .add(new Geometry(geometry.pos, faces, geometry.fluid));
+                    if (!faces.isEmpty()) {
+                        addBatch(renderLayer, new Geometry(geometry.pos, faces, null));
                     }
                 });
             }
+            visibleFluidSprites.clear();
+            selectedFluids.forEach((pos, mesh) -> {
+                addBatch(ItemBlockRenderTypes.getRenderLayer(world.getFluidState(pos)), new Geometry(pos, List.of(), mesh));
+                for (var sprite : mesh.fluidSprites()) {
+                    if (sprite != null) visibleFluidSprites.add(sprite);
+                }
+            });
+        }
+
+        private void addBatch(RenderType layer, Geometry geometry) {
+            var batches = isTranslucent(layer) ? translucent : opaque;
+            var type = RenderTypeHelper.getEntityRenderType(layer, false);
+            batches.computeIfAbsent(type, ignored -> new ArrayList<>()).add(geometry);
+        }
+
+        private Map<BlockPos, PreviewVertices> fluidMeshes() {
+            var cached = fluidSelections.get(positions);
+            if (cached != null) {
+                return cached;
+            }
+            if (streams.isEmpty() && visible.stream().noneMatch(cell -> cell.hasFluid)) {
+                return Map.of();
+            }
+            var result = new HashMap<BlockPos, PreviewVertices>();
+            world.withVisibleCells(positions, () -> {
+                for (var pos : positions) {
+                    var fluid = world.getFluidState(pos);
+                    if (fluid.isEmpty()) {
+                        continue;
+                    }
+                    try {
+                        var mesh = PreviewVertices.liquid(world, pos);
+                        if (!mesh.isEmpty()) {
+                            result.put(pos, mesh);
+                        }
+                    } catch (RuntimeException | LinkageError error) {
+                        report(world.getBlockState(pos), "fluid " + BuiltInRegistries.FLUID.getKey(fluid.getType()), error);
+                        var cell = cells.get(pos);
+                        if (cell != null) cell.issue = new Issue("limited", "fluid");
+                    }
+                }
+            });
+            if (fluidSelections.size() == CACHED_FLUID_SELECTIONS) {
+                fluidSelections.pollFirstEntry();
+            }
+            fluidSelections.put(positions, result);
+            return result;
         }
 
         public Component issue(BlockPos pos) {
@@ -168,9 +236,8 @@ public final class PreviewRenderer {
         }
 
         public int fluidFaces(BlockPos pos) {
-            var cell = cells.get(pos);
-            return cell == null ? 0 : cell.layers.values().stream().filter(layer -> layer.fluid != null)
-                    .mapToInt(layer -> layer.fluid.faceCount()).sum();
+            var mesh = selectedFluids.get(pos);
+            return mesh == null ? 0 : mesh.faceCount();
         }
 
         public BlockState visualState(BlockPos pos) {
@@ -199,7 +266,9 @@ public final class PreviewRenderer {
         var level = java.util.Objects.requireNonNull(minecraft.level, "Preview requires synchronized client registries");
         var world = new PreviewWorld(level.registryAccess(), level.enabledFeatures(), layout, replacements);
         var cells = layout.cells();
-        var scene = new Scene(world);
+        var streams = PreviewStreams.find(world, cells);
+        streams.forEach((pos, segment) -> world.addStream(pos, segment.fluid()));
+        var scene = new Scene(world, streams);
         var random = RandomSource.create(42);
         for (var cell : cells) {
             var pos = cell.position();
@@ -215,19 +284,6 @@ public final class PreviewRenderer {
             }
             if (state.getRenderShape() == RenderShape.MODEL) {
                 bakeBlock(world, pos, state, entry, random);
-            }
-            if (entry.hasFluid) {
-                try {
-                    var mesh = PreviewVertices.liquid(world, pos);
-                    if (!mesh.isEmpty()) {
-                        var layer = ItemBlockRenderTypes.getRenderLayer(fluid);
-                        entry.layers.compute(layer, (key, geometry) ->
-                                new Geometry(pos, geometry == null ? List.of() : geometry.faces, mesh));
-                    }
-                } catch (RuntimeException | LinkageError error) {
-                    report(state, "fluid " + BuiltInRegistries.FLUID.getKey(fluid.getType()), error);
-                    entry.issue = new Issue("limited", "fluid");
-                }
             }
             if (!entry.hasBlockModel && entry.layers.isEmpty() && entry.entity == null && entry.adapter == null
                     && (!entry.hasFluid || entry.issue != null)) {
@@ -360,6 +416,7 @@ public final class PreviewRenderer {
     }
 
     public static void render(GuiGraphics gui, Scene scene, View view, ToIntFunction<MultiblockCell> outline) {
+        PreviewFluidSprites.markVisible(scene.visibleFluidSprites);
         gui.flush();
         var pose = gui.pose();
         var transform = pose.last().pose();

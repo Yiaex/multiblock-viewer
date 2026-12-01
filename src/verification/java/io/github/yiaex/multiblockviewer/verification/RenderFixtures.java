@@ -56,7 +56,7 @@ final class RenderFixtures {
     private RenderFixtures() {}
 
     static List<MultiblockDefinition> definitions() {
-        return List.of(connections(), liquid(), waterlogged(), special(), placements());
+        return List.of(connections(), liquid(), waterlogged(), special(), placements(), WashingTroughFixture.definition());
     }
 
     private static List<MultiblockCell> base() {
@@ -181,7 +181,14 @@ final class RenderFixtures {
                 .setValue(BlockStateProperties.CHEST_TYPE, ChestType.LEFT));
         add(cells, 1, 0, 3, Blocks.CHEST.defaultBlockState()
                 .setValue(BlockStateProperties.CHEST_TYPE, ChestType.RIGHT));
-        return create(PLACEMENTS, "床、门、双格植物与箱子", cells);
+        var definition = create(PLACEMENTS, "床、门、双格植物与箱子", cells);
+        var first = definition.variants().getFirst();
+        var substitute = new MultiblockMaterialRule.Alternative(new ItemStack(Items.EMERALD_BLOCK), Component.literal("Test substitute"));
+        var otherController = new MultiblockCell(pos(6, 2, 0), Blocks.CRAFTING_TABLE.defaultBlockState(),
+                Role.CONTROLLER, new MultiblockMaterialRule(Component.literal("Controller rule"), List.of(), List.of(substitute)));
+        var second = new MultiblockVariant("second", Component.literal("Second"), new MultiblockController(
+                otherController.position(), Direction.EAST), List.of(otherController), first.stage(), List.of());
+        return new MultiblockDefinition(definition.id(), definition.name(), definition.controllerItem(), List.of(first, second));
     }
 
     static List<FluidLine> verifyMaterials(Map<ResourceLocation, MultiblockDefinition> definitions) {
@@ -203,6 +210,21 @@ final class RenderFixtures {
         require(counts.getOrDefault(Items.WHITE_BED, 0) == 2 && counts.getOrDefault(Items.OAK_DOOR, 0) == 2
                 && counts.getOrDefault(Items.SUNFLOWER, 0) == 1 && counts.getOrDefault(Items.CHEST, 0) == 2,
                 "two beds, two doors, one sunflower and two individual chest items");
+
+        var stacked = base();
+        add(stacked, 0, 0, 0, Blocks.CANDLE.defaultBlockState().setValue(BlockStateProperties.CANDLES, 4));
+        add(stacked, 1, 0, 0, Blocks.CANDLE);
+        add(stacked, 2, 0, 0, Blocks.SEA_PICKLE.defaultBlockState().setValue(BlockStateProperties.PICKLES, 3)
+                .setValue(BlockStateProperties.WATERLOGGED, true));
+        add(stacked, 3, 0, 0, Blocks.TURTLE_EGG.defaultBlockState().setValue(BlockStateProperties.EGGS, 2));
+        add(stacked, 4, 0, 0, Blocks.PINK_PETALS.defaultBlockState().setValue(BlockStateProperties.FLOWER_AMOUNT, 4));
+        add(stacked, 5, 0, 0, Blocks.SNOW.defaultBlockState().setValue(BlockStateProperties.LAYERS, 8));
+        var stackedCounts = MaterialList.count(stacked).stream().filter(ItemLine.class::isInstance).map(ItemLine.class::cast)
+                .collect(java.util.stream.Collectors.toMap(ItemLine::item, ItemLine::count));
+        require(stackedCounts.equals(Map.of(Items.CRAFTING_TABLE, 1, Items.CANDLE, 5, Items.SEA_PICKLE, 3,
+                Items.TURTLE_EGG, 2, Items.PINK_PETALS, 4, Items.SNOW, 8)), "stacked placement item counts: " + stackedCounts);
+        require(fluidLines(stacked).stream().anyMatch(line -> line.fluid() == Fluids.WATER && line.sources() == 1),
+                "a stack of three waterlogged pickles uses a single source");
 
         var bedRow = base();
         var defaultBed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
@@ -256,6 +278,8 @@ final class RenderFixtures {
     }
 
     static void verify(Map<ResourceLocation, MultiblockDefinition> definitions) {
+        verifyWashingTrough(definitions.get(WashingTroughFixture.ID).variants().getFirst());
+        WashingTroughFixture.verifyChannelRules();
         var cells = definitions.get(CONNECTIONS).variants().getFirst().cells();
         long start = System.nanoTime();
         var scene = PreviewRenderer.bake(cells);
@@ -302,13 +326,38 @@ final class RenderFixtures {
         int wetFaces = wetScene.fluidFaces(pos(0, 0, 1));
         require(wetFaces > 0, "waterlogged pane emitted liquid geometry");
         wetScene.select(wet.stream().filter(cell -> cell.position().getY() == 0).toList());
-        require(wetScene.fluidFaces(pos(0, 0, 1)) == wetFaces, "slice kept waterlogged mesh");
+        require(wetScene.fluidFaces(pos(0, 0, 1)) >= wetFaces, "slice kept waterlogged geometry");
+        var tank = base();
+        for (int x = -1; x <= 1; x++) {
+            for (int z = -1; z <= 1; z++) {
+                add(tank, x, -1, z, Blocks.STONE);
+                add(tank, x, 0, z, Blocks.WATER);
+                add(tank, x, 1, z, Blocks.WATER);
+            }
+        }
+        var cutaway = PreviewRenderer.bake(tank);
+        var center = pos(0, 0, 0);
+        require(cutaway.fluidFaces(center) == 0, "enclosed center water has no exposed faces");
+        var lower = tank.stream().filter(cell -> cell.position().getY() <= 0).toList();
+        cutaway.select(lower);
+        int exposed = cutaway.fluidFaces(center);
+        require(exposed > 0 && exposed == PreviewRenderer.bake(lower).fluidFaces(center),
+                "hiding only the upper water creates the lower center's top face");
+        cutaway.select(tank);
+        require(cutaway.fluidFaces(center) == 0, "full tank culls the restored neighbor again");
+        cutaway.select(new ArrayList<>(lower));
+        require(cutaway.fluidFaces(center) == exposed && cutaway.fluidFaces(center.above()) == 0,
+                "returning to the cutaway restores its water surface");
         MultiblockViewer.LOG.info("MBV RENDER CHECK: {} valid fixtures, {} ms for cold bake and assertions",
                 4, (System.nanoTime() - start) / 1_000_000);
     }
 
     private static BlockPos pos(int x, int y, int z) {
         return new BlockPos(x, y, z);
+    }
+
+    static void verifyWashingTrough(MultiblockVariant variant) {
+        WashingTroughFixture.verify(variant);
     }
 
     private static ResourceLocation id(String path) {

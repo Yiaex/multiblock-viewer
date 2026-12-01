@@ -2,10 +2,29 @@
   "required": true,
   "minVersion": "0.8",
   "package": "io.github.yiaex.multiblockviewer.mixin",
+  "plugin": "io.github.yiaex.multiblockviewer.compat.IntegrationMixins",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "CraftingCpuLogicMixin",
-    "ExtendedAeVirtualCraftingMixin"
+    "ExtendedAeVirtualCraftingMixin",
+    "AdvancedCraftingCpuLogicMixin",
+    "AdvancedCraftingBlockEntityMixin",
+    "TianshuCraftingCpuLogicMixin",
+    "TianshuSupercomputerControllerMixin",
+    "EcoCraftingCpuLogicMixin",
+    "EcoCraftingOutputDeliveryMixin",
+    "EcoCraftingProviderDispatcherMixin",
+    "EcoProcessingPatternDispatcherMixin",
+    "EcoComputationThreadingCoreMixin",
+    "PatternProviderLogicMixin",
+    "ProviderBlockRemovalMixin",
+    "ProviderPartRemovalMixin",
+    "PigmeePatternProviderMixin",
+    "OverloadedPatternProviderMixin"
+  ],
+  "client": [
+    "PreviewFlowingFluidAccessor",
+    "JeiLookupHistoryMixin"
   ],
   "injectors": {
     "defaultRequire": 1

@@ -1,21 +1,14 @@
 package io.github.yiaex.multiblockviewer.adapters.ae2;
 
-import appeng.api.config.Actionable;
 import appeng.api.config.LockCraftingMode;
-import appeng.api.crafting.IPatternDetails;
-import appeng.api.implementations.blockentities.ICraftingMachine;
-import appeng.api.implementations.blockentities.PatternContainerGroup;
-import appeng.api.networking.crafting.ICraftingProvider;
 import appeng.api.parts.IPartHost;
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
 import appeng.api.stacks.AEKey;
 import appeng.api.stacks.GenericStack;
-import appeng.api.stacks.KeyCounter;
 import appeng.helpers.patternprovider.PatternProviderLogicHost;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -32,7 +25,8 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.neoforged.neoforge.items.ItemHandlerHelper;
 
-final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
+/** Loads and drains batches already held by a dispatcher in an older world. */
+final class DispatcherEntity extends BlockEntity {
     private DeliveryBatch<AEKey> materials;
     private AEItemKey receipt;
     private Direction providerSide;
@@ -40,62 +34,6 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
 
     DispatcherEntity(BlockPos pos, BlockState state) {
         super(Ae2Integration.DISPATCHER_ENTITY.get(), pos, state);
-    }
-
-    @Override
-    public PatternContainerGroup getCraftingMachineInfo() {
-        return new PatternContainerGroup(AEItemKey.of(Ae2Integration.DISPATCHER_ITEM.get()),
-                Component.translatable("block.multiblock_viewer.material_dispatcher"), List.of());
-    }
-
-    @Override
-    public boolean acceptsPlans() {
-        return true;
-    }
-
-    @Override
-    public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs, Direction side) {
-        var ticket = DispatchJobs.currentPush();
-        if (level == null || level.isClientSide || materials != null || side == null || pattern.getOutputs().size() != 1
-                || ticket == null) {
-            return false;
-        }
-        var provider = adjacentBlockOrPart(side);
-        // Add-ons can implement the crafting service directly without AE2's provider logic.
-        if (!(provider instanceof PatternProviderLogicHost || provider instanceof ICraftingProvider)) {
-            return false;
-        }
-        var output = pattern.getPrimaryOutput();
-        if (!(output.what() instanceof AEItemKey key) || output.amount() != 1 || !DispatchReceipt.isValid(key.toStack())) {
-            return false;
-        }
-        var batch = new LinkedHashMap<AEKey, Long>();
-        try {
-            for (var input : inputs) {
-                for (var entry : input) {
-                    long amount = entry.getLongValue();
-                    if (amount == 0) {
-                        continue;
-                    }
-                    if (!WriteDispatchPattern.validInput(new GenericStack(entry.getKey(), amount))) {
-                        return false;
-                    }
-                    batch.merge(entry.getKey(), amount, Math::addExact);
-                }
-            }
-        } catch (ArithmeticException overflow) {
-            return false;
-        }
-        if (batch.isEmpty() || batch.size() > WriteDispatchPattern.MAX_INPUTS) {
-            return false;
-        }
-        // Do not touch the provided counters or neighboring inventories until the whole batch is accepted.
-        materials = new DeliveryBatch<>(batch);
-        receipt = key;
-        providerSide = side;
-        job = ticket;
-        setChanged();
-        return true;
     }
 
     void tick() {
@@ -137,7 +75,8 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
     }
 
     private void unlockProvider() {
-        if (!(adjacentBlockOrPart(providerSide) instanceof PatternProviderLogicHost provider)
+        var provider = legacyProvider();
+        if (provider == null
                 || provider.getTargets().size() != 1 || !provider.getTargets().contains(providerSide.getOpposite())) {
             return;
         }
@@ -150,17 +89,20 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         }
     }
 
-    private Object adjacentBlockOrPart(Direction side) {
-        var pos = worldPosition.relative(side);
+    private PatternProviderLogicHost legacyProvider() {
+        var pos = worldPosition.relative(providerSide);
         if (level == null || !level.hasChunkAt(pos)) {
             return null;
         }
         var neighbor = level.getBlockEntity(pos);
-        if (neighbor instanceof IPartHost host
-                && !(neighbor instanceof PatternProviderLogicHost || neighbor instanceof ICraftingProvider)) {
-            return host.getPart(side.getOpposite());
+        if (neighbor instanceof PatternProviderLogicHost provider) {
+            return provider;
         }
-        return neighbor;
+        if (neighbor instanceof IPartHost host
+                && host.getPart(providerSide.getOpposite()) instanceof PatternProviderLogicHost provider) {
+            return provider;
+        }
+        return null;
     }
 
     Component status() {

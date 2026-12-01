@@ -53,6 +53,7 @@
   "mbv.count": "当前变体需要 %s 个",
   "mbv.material_count": "共 %s 个 · 固定 %s 个 · 可替换 %s 个",
   "mbv.inspect_hint": "点击查看此位置的材料规则",
+  "mbv.deselect_hint": "点击取消选择",
   "mbv.item_hint": "左键查看配方 · 右键查看用途",
   "mbv.locate_hint": "点击定位下一个同种方块",
   "mbv.model.limited": "部分外观无法显示（%s）。",

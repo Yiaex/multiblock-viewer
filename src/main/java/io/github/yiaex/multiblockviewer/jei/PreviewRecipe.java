@@ -219,7 +219,7 @@ final class PreviewRecipe {
     void changeVariant(int delta) {
         variation = Math.floorMod(variation + delta, patterns.size());
         replacements = Map.of();
-        selected = null;
+        selected = inspector ? pattern().controller() : null;
         page = 0;
         reset();
     }
@@ -239,9 +239,16 @@ final class PreviewRecipe {
         zoom = Mth.clamp((float) (zoom * Math.pow(1.14, change)), 0.45f, 4);
     }
 
-    void inspect(MultiblockCell cell) {
-        selected = cell;
-        tab(true);
+    void selectInView(MultiblockCell hit) {
+        if (hit == null || selectedPlacement(hit)) {
+            selected = null;
+            if (inspector) {
+                tab(false);
+            }
+        } else {
+            selected = hit;
+            tab(true);
+        }
     }
 
     void tab(boolean showInspector) {
