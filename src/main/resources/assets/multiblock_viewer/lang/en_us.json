@@ -61,12 +61,12 @@
   "mbv.model.replaced": "Preview material: %s",
   "mbv.model.preview_hint": "Shift + left-click to toggle this material in the preview.",
   "block.multiblock_viewer.material_dispatcher": "Multiblock Material Dispatcher",
-  "item.multiblock_viewer.dispatch_receipt": "Material Dispatch Receipt",
-  "mbv.ae2.receipt": "%s — Materials Dispatched",
+  "item.multiblock_viewer.dispatch_receipt": "Material Dispatch Request",
+  "mbv.ae2.receipt": "%s — Material Dispatch Request",
   "mbv.ae2.variant": "%s (%s)",
   "mbv.ae2.too_many_inputs": "Cannot encode this list: it is empty or exceeds AE2’s capacity (%s material types).",
   "mbv.ae2.server_required": "The server needs Multiblock Viewer with AE2 integration.",
   "mbv.ae2.idle": "Ready for the next batch",
-  "mbv.ae2.waiting_return": "Materials sent. Waiting to return the receipt to the Pattern Provider.",
+  "mbv.ae2.waiting_completion": "Materials delivered. Waiting for the original crafting CPU.",
   "mbv.ae2.waiting_delivery": "Dispatch in progress: %s material types still pending. Check the opposite face for space or a compatible inventory."
 }

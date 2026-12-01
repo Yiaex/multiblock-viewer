@@ -1,6 +1,7 @@
 package io.github.yiaex.multiblockviewer.adapters.ae2;
 
 import appeng.api.config.Actionable;
+import appeng.api.config.LockCraftingMode;
 import appeng.api.crafting.IPatternDetails;
 import appeng.api.implementations.blockentities.ICraftingMachine;
 import appeng.api.implementations.blockentities.PatternContainerGroup;
@@ -21,6 +22,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -33,6 +35,7 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
     private DeliveryBatch<AEKey> materials;
     private AEItemKey receipt;
     private Direction providerSide;
+    private DispatchJobs.Ticket job;
 
     DispatcherEntity(BlockPos pos, BlockState state) {
         super(Ae2Integration.DISPATCHER_ENTITY.get(), pos, state);
@@ -51,8 +54,9 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
 
     @Override
     public boolean pushPattern(IPatternDetails pattern, KeyCounter[] inputs, Direction side) {
+        var ticket = DispatchJobs.currentPush();
         if (level == null || level.isClientSide || materials != null || side == null || pattern.getOutputs().size() != 1
-                || providerAt(side) == null) {
+                || ticket == null || providerAt(side) == null) {
             return false;
         }
         var output = pattern.getPrimaryOutput();
@@ -83,16 +87,17 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         materials = new DeliveryBatch<>(batch);
         receipt = key;
         providerSide = side;
+        job = ticket;
         setChanged();
         return true;
     }
 
     void tick() {
-        if (materials == null || level == null || providerSide == null || receipt == null
+        if (materials == null || !(level instanceof ServerLevel serverLevel) || providerSide == null || receipt == null
                 || level.getGameTime() % 5 != 0) {
             return;
         }
-        if (!materials.canReturnReceipt()) {
+        if (!materials.isDelivered()) {
             var target = worldPosition.relative(providerSide.getOpposite());
             if (!level.hasChunkAt(target)) {
                 return;
@@ -115,24 +120,27 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
                 }
             }
         }
-        if (materials.canReturnReceipt()) {
-            var provider = providerAt(providerSide);
-            if (provider == null || provider.getGrid() == null) {
-                return;
-            }
-            var returns = provider.getLogic().getReturnInv();
-            if (!returns.canInsert()) {
-                return;
-            }
-            for (int i = 0; i < returns.size(); i++) {
-                if (returns.insert(i, receipt, 1, Actionable.MODULATE) == 1) {
-                    materials = null;
-                    receipt = null;
-                    providerSide = null;
-                    setChanged();
-                    break;
-                }
-            }
+        if (materials.isDelivered() && (job == null || DispatchJobs.acknowledge(serverLevel, job))) {
+            unlockProvider();
+            materials = null;
+            receipt = null;
+            providerSide = null;
+            job = null;
+            setChanged();
+        }
+    }
+
+    private void unlockProvider() {
+        var provider = providerAt(providerSide);
+        if (provider == null || provider.getTargets().size() != 1 || !provider.getTargets().contains(providerSide.getOpposite())) {
+            return;
+        }
+        var logic = provider.getLogic();
+        var unlock = logic.getUnlockStack();
+        if (logic.getCraftingLockedReason() == LockCraftingMode.LOCK_UNTIL_RESULT
+                && unlock != null && unlock.amount() == 1 && unlock.what() instanceof AEItemKey key
+                && DispatchReceipt.sameRequest(receipt.toStack(), key.toStack())) {
+            logic.resetCraftingLock();
         }
     }
 
@@ -155,8 +163,8 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         if (materials == null) {
             return Component.translatable("mbv.ae2.idle");
         }
-        if (materials.canReturnReceipt()) {
-            return Component.translatable("mbv.ae2.waiting_return");
+        if (materials.isDelivered()) {
+            return Component.translatable("mbv.ae2.waiting_completion");
         }
         return Component.translatable("mbv.ae2.waiting_delivery", materials.snapshot().size());
     }
@@ -165,7 +173,6 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         if (level == null || materials == null) {
             return;
         }
-        // Canceling the block does not issue a receipt for an unfinished delivery.
         var drops = new ArrayList<ItemStack>();
         for (var entry : materials.snapshot().entrySet()) {
             entry.getKey().addDrops(entry.getValue(), drops, level, worldPosition);
@@ -183,6 +190,9 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
             tag.put("pending", pending);
             tag.putString("provider_side", providerSide.getName());
             tag.put("receipt", GenericStack.writeTag(registries, new GenericStack(receipt, 1)));
+            if (job != null) {
+                tag.put("job", job.save());
+            }
         }
     }
 
@@ -192,6 +202,7 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         materials = null;
         receipt = null;
         providerSide = null;
+        job = null;
         if (!tag.contains("receipt", Tag.TAG_COMPOUND) || !tag.contains("pending", Tag.TAG_LIST)) {
             return;
         }
@@ -216,6 +227,7 @@ final class DispatcherEntity extends BlockEntity implements ICraftingMachine {
         }
         receipt = key;
         providerSide = side;
+        job = DispatchJobs.Ticket.load(tag.getCompound("job"));
         materials = new DeliveryBatch<>(pending);
     }
 }

@@ -7,7 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
-/** One registered, non-placeable item. Its components distinguish all structure variants in AE2. */
+/** Stable AE2 request key. Its components distinguish all structure variants. */
 public final class DispatchReceipt {
     private DispatchReceipt() {}
 
@@ -34,5 +34,10 @@ public final class DispatchReceipt {
                 && ResourceLocation.tryParse(tag.getString("structure")) != null
                 && tag.contains("structure", net.minecraft.nbt.Tag.TAG_STRING)
                 && tag.contains("variant", net.minecraft.nbt.Tag.TAG_STRING);
+    }
+
+    static boolean sameRequest(ItemStack first, ItemStack second) {
+        return isValid(first) && isValid(second)
+                && first.get(DataComponents.CUSTOM_DATA).equals(second.get(DataComponents.CUSTOM_DATA));
     }
 }

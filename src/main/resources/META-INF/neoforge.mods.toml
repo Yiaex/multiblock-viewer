@@ -9,6 +9,9 @@ displayName="Multiblock Viewer"
 displayTest="IGNORE_ALL_VERSION"
 description="Interactive JEI previews for registered multiblock structures."
 
+[[mixins]]
+config="multiblock_viewer.mixins.json"
+
 [[dependencies.multiblock_viewer]]
 modId="minecraft"
 type="required"

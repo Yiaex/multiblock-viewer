@@ -35,7 +35,7 @@ final class DeliveryBatch<K> {
         }
     }
 
-    boolean canReturnReceipt() {
+    boolean isDelivered() {
         return remaining.isEmpty();
     }
 }
