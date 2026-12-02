@@ -24,7 +24,8 @@
   ],
   "client": [
     "PreviewFlowingFluidAccessor",
-    "JeiLookupHistoryMixin"
+    "JeiLookupHistoryMixin",
+    "JeiFocusedRecipesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

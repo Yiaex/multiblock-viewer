@@ -29,6 +29,8 @@ final class PreviewMouse {
 
     private PreviewMouse() {}
 
+    record IngredientHit(PreviewRecipe recipe, ITypedIngredient<?> ingredient) {}
+
     @FunctionalInterface
     interface Selection {
         void select(double localX, double localY);
@@ -130,15 +132,15 @@ final class PreviewMouse {
                 topLeft.x, topLeft.y, bottomRight.x, bottomRight.y, selection));
     }
 
-    static Optional<ITypedIngredient<?>> typedIngredientAt(double x, double y) {
+    static Optional<IngredientHit> ingredientAt(double x, double y) {
         if (!(screen instanceof IRecipesGui) || Minecraft.getInstance().screen != screen) {
             return Optional.empty();
         }
         for (int i = viewports.size() - 1; i >= 0; i--) {
             var viewport = viewports.get(i);
-            var ingredient = PreviewCategory.ingredientAt(viewport.recipe, viewport.recipeX(x), viewport.recipeY(y));
+            var ingredient = PreviewCategory.lookupIngredientAt(viewport.recipe, viewport.recipeX(x), viewport.recipeY(y));
             if (ingredient.isPresent()) {
-                return ingredient;
+                return Optional.of(new IngredientHit(viewport.recipe, ingredient.get()));
             }
         }
         return Optional.empty();
@@ -185,11 +187,15 @@ final class PreviewMouse {
     }
 
     static void reset() {
+        invalidateViewports();
+        screen = null;
+        PreviewCategory.clearScenes();
+    }
+
+    static void invalidateViewports() {
         // The original press was consumed. Still consume its eventual release after cancellation.
         Arrays.fill(gestures, null);
-        screen = null;
         viewports.clear();
-        PreviewCategory.clearScenes();
     }
 
     private static void mouseButton(InputEvent.MouseButton.Pre event) {

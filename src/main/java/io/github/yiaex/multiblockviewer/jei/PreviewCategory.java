@@ -48,6 +48,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
     private static final int ALTERNATIVE_ROWS = 3;
     private static final int ALTERNATIVES_PER_PAGE = ALTERNATIVE_COLUMNS * ALTERNATIVE_ROWS;
     private static final Rect VIEW = new Rect(4, 34, 141, 102);
+    private static final Rect CONTROLLER_ICON = new Rect(5, 7, 16, 16);
     private static final Rect SIDE = new Rect(149, 34, 91, 136);
     private static final Rect MATERIALS = new Rect(150, 35, 44, 14);
     private static final Rect REPLACE = new Rect(195, 35, 44, 14);
@@ -104,7 +105,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
     @Override
     public void setRecipe(IRecipeLayoutBuilder layout, PreviewRecipe recipe, IFocusGroup focuses) {
         var controller = recipe.definition().controllerItem();
-        layout.addOutputSlot(5, 7).addItemStack(controller);
+        layout.addOutputSlot(CONTROLLER_ICON.x(), CONTROLLER_ICON.y()).addItemStack(controller);
         new PreviewIngredientWidget(recipe).addSlots(layout);
     }
 
@@ -315,7 +316,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
             var candidate = alternative(recipe, x, y);
             if (candidate != null) {
                 if (!simulate && (right || !shift || !recipe.replace(recipe.selected, candidate))) {
-                    ViewerJei.showItem(candidate.item(), right);
+                    ViewerJei.showItem(recipe, candidate.item(), right);
                 }
                 return true;
             }
@@ -326,7 +327,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                         if (shift && !right) {
                             recipe.replace(recipe.selected, null);
                         } else {
-                            ViewerJei.showItem(item, right);
+                            ViewerJei.showItem(recipe, item, right);
                         }
                     }
                     return true;
@@ -334,7 +335,7 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 var fluid = recipe.pattern().fluidAt(recipe.selected);
                 if (fluid != null) {
                     if (!simulate) {
-                        ViewerJei.showFluid(fluid.stack(), right);
+                        ViewerJei.showFluid(recipe, fluid.stack(), right);
                     }
                     return true;
                 }
@@ -346,8 +347,8 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                     var line = recipe.pattern().materials().get(row);
                     if (x < 170 || right) {
                         switch (line) {
-                            case ItemLine item -> ViewerJei.showItem(new ItemStack(item.item()), right);
-                            case FluidLine fluid -> ViewerJei.showFluid(fluid.stack(), right);
+                            case ItemLine item -> ViewerJei.showItem(recipe, new ItemStack(item.item()), right);
+                            case FluidLine fluid -> ViewerJei.showFluid(recipe, fluid.stack(), right);
                         }
                     } else {
                         int previous = recipe.selected == null ? -1 : line.cells().indexOf(recipe.selected);
@@ -437,6 +438,13 @@ final class PreviewCategory implements IRecipeCategory<PreviewRecipe> {
                 tip.add(Component.translatable(x < 170 ? "mbv.item_hint" : "mbv.locate_hint"));
             }
         }
+    }
+
+    static Optional<ITypedIngredient<?>> lookupIngredientAt(PreviewRecipe recipe, double x, double y) {
+        if (CONTROLLER_ICON.contains(x, y)) {
+            return ViewerJei.typed(VanillaTypes.ITEM_STACK, recipe.definition().controllerItem());
+        }
+        return ingredientAt(recipe, x, y);
     }
 
     static Optional<ITypedIngredient<?>> ingredientAt(PreviewRecipe recipe, double x, double y) {

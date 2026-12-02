@@ -46,6 +46,9 @@ public final class VerificationMod {
         } else if (System.getProperty("mbv.verification", "").startsWith("rendering")) {
             if ("rendering-bookmarks".equals(System.getProperty("mbv.verification"))) {
                 MultiblockViewerApi.registerProvider(id("bookmarks"), (registries, output) -> output.accept(BookmarkVerification.fixture()));
+            } else if ("rendering-navigation".equals(System.getProperty("mbv.verification"))) {
+                MultiblockViewerApi.registerProvider(id("navigation"), (registries, output) ->
+                        ControllerNavigationVerification.fixtures().forEach(output));
             }
             MultiblockViewerApi.registerProvider(id("rendering"), (registries, output) ->
                     RenderFixtures.definitions().forEach(output));

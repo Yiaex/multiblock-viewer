@@ -1,9 +1,16 @@
 package io.github.yiaex.multiblockviewer.jei;
 
-import java.util.function.BooleanSupplier;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Stream;
+import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.ingredients.subtypes.UidContext;
+import mezz.jei.api.recipe.IFocus;
 import mezz.jei.api.recipe.IFocusGroup;
+import mezz.jei.api.recipe.IRecipeManager;
+import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.recipe.category.IRecipeCategory;
 import mezz.jei.api.runtime.IIngredientManager;
 import mezz.jei.api.runtime.IRecipesGui;
 import net.minecraft.client.Minecraft;
@@ -25,6 +32,7 @@ public final class PreviewNavigation {
     private static Screen screen;
     private static Object origin;
     private static IIngredientManager ingredients;
+    private static PreviewRecipe clickedRecipe;
 
     private PreviewNavigation() {}
 
@@ -37,34 +45,68 @@ public final class PreviewNavigation {
         }
     }
 
-    static void open(IRecipesGui gui, Runnable show) {
-        var previousScreen = Minecraft.getInstance().screen;
-        var previous = current;
-        show.run();
-        if (previousScreen == gui) {
-            remember(previousScreen, previous);
+    static void open(PreviewRecipe source, Runnable show) {
+        var previous = clickedRecipe;
+        clickedRecipe = source;
+        try {
+            show.run();
+        } finally {
+            clickedRecipe = previous;
         }
     }
 
-    public static boolean nativeLookup(IFocusGroup focuses, BooleanSupplier show) {
-        var mc = Minecraft.getInstance();
-        var previousScreen = mc.screen;
-        if (origin != null || !(previousScreen instanceof IRecipesGui) || ingredients == null) {
-            return show.getAsBoolean();
-        }
-        var window = mc.getWindow();
-        double x = mc.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth();
-        double y = mc.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight();
-        var hit = PreviewMouse.typedIngredientAt(x, y);
-        if (hit.isEmpty() || !matches(focuses, hit.get())) {
-            return show.getAsBoolean();
-        }
+    public static boolean nativeLookup(IFocusGroup focuses, Function<IFocusGroup, Boolean> show) {
+        var previousScreen = Minecraft.getInstance().screen;
         var previous = current;
-        boolean shown = show.getAsBoolean();
-        if (shown) {
+        var query = fromPreview(focuses);
+        boolean shown = show.apply(query);
+        if (shown && query instanceof PreviewFocus) {
             remember(previousScreen, previous);
         }
         return shown;
+    }
+
+    private static IFocusGroup fromPreview(IFocusGroup focuses) {
+        var minecraft = Minecraft.getInstance();
+        if (!(minecraft.screen instanceof IRecipesGui) || ingredients == null) {
+            return focuses;
+        }
+        if (clickedRecipe != null) {
+            return new PreviewFocus(focuses, clickedRecipe);
+        }
+        var window = minecraft.getWindow();
+        double x = minecraft.mouseHandler.xpos() * window.getGuiScaledWidth() / window.getScreenWidth();
+        double y = minecraft.mouseHandler.ypos() * window.getGuiScaledHeight() / window.getScreenHeight();
+        var hit = PreviewMouse.ingredientAt(x, y);
+        if (hit.isPresent() && matches(focuses, hit.get().ingredient())) {
+            return new PreviewFocus(focuses, hit.get().recipe());
+        }
+        return focuses;
+    }
+
+    // Keep the source on the focus because JEI loads a category's recipes lazily, including after Back.
+    private record PreviewFocus(IFocusGroup delegate, PreviewRecipe source) implements IFocusGroup {
+        @Override public boolean isEmpty() { return delegate.isEmpty(); }
+        @Override public List<IFocus<?>> getAllFocuses() { return delegate.getAllFocuses(); }
+        @Override public Stream<IFocus<?>> getFocuses(RecipeIngredientRole role) { return delegate.getFocuses(role); }
+        @Override public <T> Stream<IFocus<T>> getFocuses(IIngredientType<T> type) { return delegate.getFocuses(type); }
+        @Override public <T> Stream<IFocus<T>> getFocuses(IIngredientType<T> type, RecipeIngredientRole role) {
+            return delegate.getFocuses(type, role);
+        }
+    }
+
+    public static Stream<IRecipeCategory<?>> filterCategories(IRecipeManager manager, IFocusGroup focuses,
+                                                               Stream<IRecipeCategory<?>> categories) {
+        if (!(focuses instanceof PreviewFocus preview)) {
+            return categories;
+        }
+        return categories.filter(category -> !category.getRecipeType().equals(PreviewCategory.TYPE)
+                || manager.createRecipeLookup(PreviewCategory.TYPE).limitFocus(focuses.getAllFocuses()).get()
+                        .anyMatch(recipe -> recipe != preview.source()));
+    }
+
+    public static Stream<?> filterRecipes(IFocusGroup focuses, Stream<?> recipes) {
+        return focuses instanceof PreviewFocus preview ? recipes.filter(recipe -> recipe != preview.source()) : recipes;
     }
 
     private static <T> boolean matches(IFocusGroup focuses, ITypedIngredient<T> hovered) {
@@ -82,6 +124,9 @@ public final class PreviewNavigation {
     }
 
     public static void changed(History logic, Object lookup) {
+        if (current != lookup) {
+            PreviewMouse.invalidateViewports();
+        }
         if (history != logic || origin == lookup) {
             screen = null;
             origin = null;

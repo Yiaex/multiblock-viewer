@@ -118,10 +118,10 @@ final class NavigationVerification {
         gui.showRecipes(category, List.of(connections), List.of());
         click.invoke(category, connections, 157, 161, false, false, false);
         require(field(connections, "page").getInt(connections) == 0, "show the clickable controller materials row");
-        verifyNativeKeys(runtime, logic, state, state.get(logic));
+        verifyNativeKeys(runtime, type, logic, state, state.get(logic));
     }
 
-    private static void verifyNativeKeys(IJeiRuntime runtime, Object logic, Field state, Object origin) {
+    private static <T> void verifyNativeKeys(IJeiRuntime runtime, RecipeType<T> type, Object logic, Field state, Object origin) {
         var minecraft = Minecraft.getInstance();
         NeoForge.EVENT_BUS.addListener(new Consumer<ScreenEvent.Render.Post>() {
             int phase;
@@ -134,19 +134,8 @@ final class NavigationVerification {
                 var active = minecraft.isWindowActive();
                 try {
                     minecraft.setWindowActive(true);
-                    var viewports = Class.forName("io.github.yiaex.multiblockviewer.jei.PreviewMouse").getDeclaredField("viewports");
-                    viewports.setAccessible(true);
-                    var viewport = ((List<?>) viewports.get(null)).getFirst();
-                    double left = field(viewport, "left").getFloat(viewport);
-                    double top = field(viewport, "top").getFloat(viewport);
                     int column = phase == 3 ? 158 : 183; // Item icon for left click, material name for the other actions.
-                    double x = left + (column - 4) * (field(viewport, "right").getFloat(viewport) - left) / 141;
-                    double y = top + (58 - 34) * (field(viewport, "bottom").getFloat(viewport) - top) / 102;
-                    var window = minecraft.getWindow();
-                    var move = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
-                    move.setAccessible(true);
-                    move.invoke(minecraft.mouseHandler, window.getWindow(), x * window.getScreenWidth() / window.getGuiScaledWidth(),
-                            y * window.getScreenHeight() / window.getGuiScaledHeight());
+                    pointAt(column, 58);
                     int code = switch (phase) {
                         case 0 -> GLFW.GLFW_KEY_R;
                         case 1 -> GLFW.GLFW_KEY_U;
@@ -163,11 +152,7 @@ final class NavigationVerification {
                         if (phase < 3) {
                             key(code);
                         } else {
-                            var press = MouseHandler.class.getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
-                            press.setAccessible(true);
-                            int button = phase == 3 ? GLFW.GLFW_MOUSE_BUTTON_LEFT : GLFW.GLFW_MOUSE_BUTTON_RIGHT;
-                            press.invoke(minecraft.mouseHandler, window.getWindow(), button, GLFW.GLFW_PRESS, 0);
-                            press.invoke(minecraft.mouseHandler, window.getWindow(), button, GLFW.GLFW_RELEASE, 0);
+                            clickMouse(phase == 3 ? GLFW.GLFW_MOUSE_BUTTON_LEFT : GLFW.GLFW_MOUSE_BUTTON_RIGHT);
                         }
                         var lookup = state.get(logic);
                         require(lookup != origin, "JEI lookup must open at input step " + phase);
@@ -178,6 +163,11 @@ final class NavigationVerification {
                         require(focusGroup.getFocuses(VanillaTypes.ITEM_STACK, role)
                                 .anyMatch(f -> f.getTypedValue().getIngredient().is(Items.CRAFTING_TABLE)),
                                 "lookup must show the controller's " + role + " at input step " + phase);
+                        if (role == RecipeIngredientRole.INPUT) {
+                            require(focusGroup.getFocuses(VanillaTypes.ITEM_STACK, RecipeIngredientRole.CATALYST)
+                                    .anyMatch(f -> f.getTypedValue().getIngredient().is(Items.CRAFTING_TABLE)),
+                                    "usage lookup must include the crafting table as a catalyst at input step " + phase);
+                        }
                         key(GLFW.GLFW_KEY_ESCAPE);
                         require(minecraft.screen == runtime.getRecipesGui() && state.get(logic) == origin,
                                 "Escape must restore the preview at input step " + phase);
@@ -188,8 +178,8 @@ final class NavigationVerification {
                         }
                     }
                     if (++phase == 5) {
-                        MultiblockViewer.LOG.info("MBV NAVIGATION PASS: item and fluid rows, nested Escape, native Back, ordinary Escape, native R/U/rebound usage, icon left click and material name right click");
-                        minecraft.stop();
+                        NeoForge.EVENT_BUS.unregister(this);
+                        ControllerNavigationVerification.run(runtime, type, logic, state);
                     }
                 } catch (ReflectiveOperationException | RuntimeException | AssertionError error) {
                     phase = 5;
@@ -202,20 +192,45 @@ final class NavigationVerification {
         });
     }
 
-    private static Field field(Object instance, String name) throws NoSuchFieldException {
+    static void pointAt(int column, int row) throws ReflectiveOperationException {
+        var minecraft = Minecraft.getInstance();
+        var viewports = Class.forName("io.github.yiaex.multiblockviewer.jei.PreviewMouse").getDeclaredField("viewports");
+        viewports.setAccessible(true);
+        var viewport = ((List<?>) viewports.get(null)).getFirst();
+        double left = field(viewport, "left").getFloat(viewport);
+        double top = field(viewport, "top").getFloat(viewport);
+        double x = left + (column - 4) * (field(viewport, "right").getFloat(viewport) - left) / 141;
+        double y = top + (row - 34) * (field(viewport, "bottom").getFloat(viewport) - top) / 102;
+        var window = minecraft.getWindow();
+        var move = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
+        move.setAccessible(true);
+        move.invoke(minecraft.mouseHandler, window.getWindow(), x * window.getScreenWidth() / window.getGuiScaledWidth(),
+                y * window.getScreenHeight() / window.getGuiScaledHeight());
+    }
+
+    static void clickMouse(int button) throws ReflectiveOperationException {
+        var minecraft = Minecraft.getInstance();
+        var press = MouseHandler.class.getDeclaredMethod("onPress", long.class, int.class, int.class, int.class);
+        press.setAccessible(true);
+        long window = minecraft.getWindow().getWindow();
+        press.invoke(minecraft.mouseHandler, window, button, GLFW.GLFW_PRESS, 0);
+        press.invoke(minecraft.mouseHandler, window, button, GLFW.GLFW_RELEASE, 0);
+    }
+
+    static Field field(Object instance, String name) throws NoSuchFieldException {
         var field = instance.getClass().getDeclaredField(name);
         field.setAccessible(true);
         return field;
     }
 
-    private static void key(int key) {
+    static void key(int key) {
         var minecraft = Minecraft.getInstance();
         long window = minecraft.getWindow().getWindow();
         minecraft.keyboardHandler.keyPress(window, key, 0, GLFW.GLFW_PRESS, 0);
         minecraft.keyboardHandler.keyPress(window, key, 0, GLFW.GLFW_RELEASE, 0);
     }
 
-    private static void require(boolean condition, String message) {
+    static void require(boolean condition, String message) {
         if (!condition) {
             throw new AssertionError(message);
         }

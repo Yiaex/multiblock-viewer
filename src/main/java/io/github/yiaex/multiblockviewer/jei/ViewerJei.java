@@ -15,6 +15,7 @@ import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.IIngredientType;
 import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.neoforge.NeoForgeTypes;
+import mezz.jei.api.recipe.IFocus;
 import mezz.jei.api.recipe.IRecipeManager;
 import mezz.jei.api.recipe.RecipeIngredientRole;
 import mezz.jei.api.recipe.RecipeType;
@@ -149,22 +150,25 @@ public final class ViewerJei implements IModPlugin {
         return runtime == null ? Optional.empty() : runtime.getIngredientManager().createTypedIngredient(type, ingredient).map(hit -> hit);
     }
 
-    static void showItem(ItemStack item, boolean uses) {
+    static void showItem(PreviewRecipe source, ItemStack item, boolean uses) {
         if (!item.isEmpty()) {
-            showIngredient(VanillaTypes.ITEM_STACK, item, uses);
+            showIngredient(source, VanillaTypes.ITEM_STACK, item, uses);
         }
     }
 
-    static void showFluid(FluidStack fluid, boolean uses) {
-        showIngredient(NeoForgeTypes.FLUID_STACK, fluid, uses);
+    static void showFluid(PreviewRecipe source, FluidStack fluid, boolean uses) {
+        showIngredient(source, NeoForgeTypes.FLUID_STACK, fluid, uses);
     }
 
-    private static <T> void showIngredient(IIngredientType<T> type, T ingredient, boolean uses) {
+    private static <T> void showIngredient(PreviewRecipe source, IIngredientType<T> type, T ingredient, boolean uses) {
         if (runtime != null) {
-            var focus = runtime.getJeiHelpers().getFocusFactory().createFocus(
-                    uses ? RecipeIngredientRole.INPUT : RecipeIngredientRole.OUTPUT, type, ingredient);
+            var factory = runtime.getJeiHelpers().getFocusFactory();
+            List<IFocus<?>> focuses = uses
+                    ? List.of(factory.createFocus(RecipeIngredientRole.INPUT, type, ingredient),
+                            factory.createFocus(RecipeIngredientRole.CATALYST, type, ingredient))
+                    : List.of(factory.createFocus(RecipeIngredientRole.OUTPUT, type, ingredient));
             var gui = runtime.getRecipesGui();
-            PreviewNavigation.open(gui, () -> gui.show(focus));
+            PreviewNavigation.open(source, () -> gui.show(focuses));
         }
     }
 
