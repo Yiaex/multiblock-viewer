@@ -30,7 +30,7 @@ abstract class JeiLookupHistoryMixin implements PreviewNavigation.History {
     @ModifyExpressionValue(method = "showFocus",
             at = @At(value = "INVOKE", target = "Lmezz/jei/api/recipe/IRecipeCategoriesLookup;get()Ljava/util/stream/Stream;"),
             require = 0)
-    private Stream<IRecipeCategory<?>> mbv$excludeEmptyViewerCategory(Stream<IRecipeCategory<?>> categories, IFocusGroup focuses) {
+    private Stream<IRecipeCategory<?>> mbv$includeViewerCategory(Stream<IRecipeCategory<?>> categories, IFocusGroup focuses) {
         return PreviewNavigation.filterCategories(recipeManager, focuses, categories);
     }
 

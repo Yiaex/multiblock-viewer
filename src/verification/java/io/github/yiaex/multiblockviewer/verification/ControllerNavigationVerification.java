@@ -129,19 +129,16 @@ final class ControllerNavigationVerification {
                         var categories = (List<?>) invoke(lookup, "getRecipeCategories");
                         if (fixture == SHARED) {
                             require(categories.equals(List.of(category)), "expected only the Viewer category: " + context);
-                            require(focusedRecipes(lookup).equals(List.of(recipes.get(SIBLING.id()))),
-                                    "expected only the sibling structure: " + context);
+                            require(focusedRecipes(lookup).equals(List.of(recipes.get(SHARED.id()), recipes.get(SIBLING.id()))),
+                                    "expected source and sibling structures: " + context);
                         } else {
                             require(categories.contains(manager.getRecipeCategory(RecipeTypes.CRAFTING)),
                                     "missing vanilla crafting: " + context);
-                            if (fixture == VANILLA_ONLY) {
-                                require(!categories.contains(category), "self-only Viewer category must be absent: " + context);
-                            } else {
-                                require(categories.contains(category), "missing Viewer category alongside crafting: " + context);
-                                selectCategory(lookup, category);
-                                require(focusedRecipes(lookup).equals(List.of(recipes.get(EXTERNAL_SIBLING.id()))),
-                                        "switching to Viewer must resolve only the sibling: " + context);
-                            }
+                            require(categories.contains(category), "missing Viewer category alongside crafting: " + context);
+                            selectCategory(lookup, category);
+                            var expected = fixture == VANILLA_ONLY ? List.of(recipes.get(fixture.id()))
+                                    : List.of(recipes.get(fixture.id()), recipes.get(EXTERNAL_SIBLING.id()));
+                            require(focusedRecipes(lookup).equals(expected), "wrong Viewer results: " + context);
                         }
                         key(GLFW.GLFW_KEY_ESCAPE);
                         require(minecraft.screen == gui && state.get(logic) == origin && historyDepth(logic) == before,
@@ -190,11 +187,11 @@ final class ControllerNavigationVerification {
         return accessor.invoke(instance);
     }
 
-    private static List<?> focusedRecipes(Object lookup) throws ReflectiveOperationException {
+    static List<?> focusedRecipes(Object lookup) throws ReflectiveOperationException {
         return (List<?>) invoke(invoke(lookup, "getFocusedRecipes"), "getRecipes");
     }
 
-    private static void selectCategory(Object lookup, IRecipeCategory<?> category) throws ReflectiveOperationException {
+    static void selectCategory(Object lookup, IRecipeCategory<?> category) throws ReflectiveOperationException {
         var select = lookup.getClass().getMethod("moveToRecipeCategory", IRecipeCategory.class);
         select.setAccessible(true);
         select.invoke(lookup, category);

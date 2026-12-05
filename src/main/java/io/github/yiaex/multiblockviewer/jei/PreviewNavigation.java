@@ -33,6 +33,7 @@ public final class PreviewNavigation {
     private static Object origin;
     private static IIngredientManager ingredients;
     private static PreviewRecipe clickedRecipe;
+    private static PreviewFocus currentQuery;
 
     private PreviewNavigation() {}
 
@@ -59,8 +60,13 @@ public final class PreviewNavigation {
         var previousScreen = Minecraft.getInstance().screen;
         var previous = current;
         var query = fromPreview(focuses);
+        if (query instanceof PreviewFocus next && currentQuery != null && currentQuery.source() == next.source()
+                && sameQuery(currentQuery, next)) {
+            return true;
+        }
         boolean shown = show.apply(query);
-        if (shown && query instanceof PreviewFocus) {
+        if (shown && query instanceof PreviewFocus preview) {
+            currentQuery = preview;
             remember(previousScreen, previous);
         }
         return shown;
@@ -100,13 +106,34 @@ public final class PreviewNavigation {
         if (!(focuses instanceof PreviewFocus preview)) {
             return categories;
         }
-        return categories.filter(category -> !category.getRecipeType().equals(PreviewCategory.TYPE)
-                || manager.createRecipeLookup(PreviewCategory.TYPE).limitFocus(focuses.getAllFocuses()).get()
-                        .anyMatch(recipe -> recipe != preview.source()));
+        var matches = categories.toList();
+        var viewer = manager.getRecipeCategory(PreviewCategory.TYPE);
+        if (matches.isEmpty() || (matches.size() == 1 && matches.contains(viewer)
+                && manager.createRecipeLookup(PreviewCategory.TYPE).limitFocus(focuses.getAllFocuses()).get()
+                        .noneMatch(recipe -> recipe != preview.source()))) {
+            return Stream.empty(); // Already viewing the only result.
+        }
+        return matches.contains(viewer) ? matches.stream() : Stream.concat(matches.stream(), Stream.of(viewer));
     }
 
-    public static Stream<?> filterRecipes(IFocusGroup focuses, Stream<?> recipes) {
-        return focuses instanceof PreviewFocus preview ? recipes.filter(recipe -> recipe != preview.source()) : recipes;
+    public static Stream<?> includeSource(IFocusGroup focuses, IRecipeCategory<?> category, Stream<?> recipes) {
+        if (focuses instanceof PreviewFocus preview && category.getRecipeType().equals(PreviewCategory.TYPE)) {
+            return Stream.concat(Stream.of(preview.source()), recipes.filter(recipe -> recipe != preview.source()));
+        }
+        return recipes;
+    }
+
+    private static boolean sameQuery(IFocusGroup first, IFocusGroup second) {
+        return first.getAllFocuses().size() == second.getAllFocuses().size()
+                && first.getAllFocuses().stream().allMatch(focus -> matchesRole(second, focus));
+    }
+
+    private static <T> boolean matchesRole(IFocusGroup group, IFocus<T> focus) {
+        var value = focus.getTypedValue();
+        var helper = ingredients.getIngredientHelper(value.getType());
+        var uid = helper.getUid(value, UidContext.Ingredient);
+        return group.getFocuses(value.getType(), focus.getRole())
+                .anyMatch(other -> uid.equals(helper.getUid(other.getTypedValue(), UidContext.Ingredient)));
     }
 
     private static <T> boolean matches(IFocusGroup focuses, ITypedIngredient<T> hovered) {
@@ -125,6 +152,7 @@ public final class PreviewNavigation {
 
     public static void changed(History logic, Object lookup) {
         if (current != lookup) {
+            currentQuery = null;
             PreviewMouse.invalidateViewports();
         }
         if (history != logic || origin == lookup) {
@@ -137,11 +165,16 @@ public final class PreviewNavigation {
 
     private static void keyPressed(ScreenEvent.KeyPressed.Pre event) {
         if (screen == event.getScreen() && event.getKeyCode() == GLFW.GLFW_KEY_ESCAPE) {
-            if (history.back()) {
-                event.setCanceled(true);
-            } else {
-                clearHistory();
+            boolean moved = false;
+            while (origin != null) {
+                var before = current;
+                if (!history.back() || current == before) {
+                    clearHistory();
+                    break;
+                }
+                moved = true;
             }
+            event.setCanceled(moved);
         }
     }
 
@@ -159,6 +192,7 @@ public final class PreviewNavigation {
     private static void clearHistory() {
         history = null;
         current = null;
+        currentQuery = null;
         screen = null;
         origin = null;
     }

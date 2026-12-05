@@ -72,10 +72,11 @@ final class NavigationVerification {
                 RecipeIngredientRole.OUTPUT, VanillaTypes.ITEM_STACK, Items.STICK.getDefaultInstance());
         gui.show(stick);
         require(state.get(logic) != child, "nested vanilla lookup must open");
-        key(GLFW.GLFW_KEY_ESCAPE);
-        require(minecraft.screen == gui && state.get(logic) == child, "Escape must return exactly one nested level");
         key(GLFW.GLFW_KEY_BACKSPACE);
-        require(minecraft.screen == gui && state.get(logic) == origin, "JEI Back must restore the original lookup");
+        require(minecraft.screen == gui && state.get(logic) == child, "JEI Back must return one level");
+        gui.show(stick);
+        key(GLFW.GLFW_KEY_ESCAPE);
+        require(minecraft.screen == gui && state.get(logic) == origin, "one Escape must restore the preview across nested lookups");
         require(field(recipe, "selected").get(recipe) == selected && field(recipe, "variation").getInt(recipe) == 1
                 && field(recipe, "yaw").getFloat(recipe) == 57.5f && field(recipe, "zoom").getFloat(recipe) == 1.75f,
                 "selection, variant, rotation and zoom must survive navigation");
@@ -86,17 +87,46 @@ final class NavigationVerification {
         key(GLFW.GLFW_KEY_ESCAPE);
         require(minecraft.screen == parent, "ordinary Escape on the restored preview must close JEI");
 
+        var trough = manager.createRecipeLookup(type).get()
+                .filter(r -> net.minecraft.resources.ResourceLocation.parse("mi_tweaks:washing_trough")
+                        .equals(category.getRegistryName(r))).findFirst();
+        if (trough.isPresent()) {
+            var source = trough.get();
+            gui.showRecipes(category, List.of(source), List.of());
+            var troughOrigin = state.get(logic);
+            for (boolean uses : new boolean[] {false, true}) {
+                click.invoke(category, source, 156, 79, uses, false, false); // First non-controller material.
+                var lookup = state.get(logic);
+                require(lookup != troughOrigin, "washing trough material lookup must open");
+                ControllerNavigationVerification.selectCategory(lookup, category);
+                require(ControllerNavigationVerification.focusedRecipes(lookup).getFirst() == source,
+                        "washing trough preview must be available from the material");
+                gui.show(stick);
+                key(GLFW.GLFW_KEY_ESCAPE);
+                require(state.get(logic) == troughOrigin && minecraft.screen == gui, "one Escape must restore washing trough");
+            }
+            MultiblockViewer.LOG.info("MBV PACK NAVIGATION PASS: washing trough material recipes, uses and nested Escape");
+        }
+
         var connections = manager.createRecipeLookup(type).get()
                 .filter(r -> RenderFixtures.CONNECTIONS.equals(category.getRegistryName(r))).findFirst().orElseThrow();
         gui.showRecipes(category, List.of(connections), List.of());
         click.invoke(category, connections, 225, 161, false, false, false);
         require(field(connections, "page").getInt(connections) == 1, "fixture must be showing the second materials page");
         origin = state.get(logic);
-        click.invoke(category, connections, 156, 59, true, false, false);
-        require(state.get(logic) != origin, "material row usages must open");
-        key(GLFW.GLFW_KEY_ESCAPE);
-        require(minecraft.screen == gui && state.get(logic) == origin && field(connections, "page").getInt(connections) == 1,
-                "Escape must preserve the material list page");
+        for (boolean uses : new boolean[] {false, true}) {
+            click.invoke(category, connections, 156, 59, uses, false, false);
+            var materialLookup = state.get(logic);
+            require(materialLookup != origin, "material row lookup must open");
+            ControllerNavigationVerification.selectCategory(materialLookup, category);
+            require(ControllerNavigationVerification.focusedRecipes(materialLookup).getFirst() == connections,
+                    "the original structure must be accessible in the material lookup");
+            click.invoke(category, connections, 156, 59, uses, false, false);
+            require(state.get(logic) == materialLookup, "repeating a material lookup must not create another page");
+            key(GLFW.GLFW_KEY_ESCAPE);
+            require(minecraft.screen == gui && state.get(logic) == origin && field(connections, "page").getInt(connections) == 1,
+                    "Escape must preserve the material list page");
+        }
         var liquid = manager.createRecipeLookup(type).get()
                 .filter(r -> RenderFixtures.LIQUID.equals(category.getRegistryName(r))).findFirst().orElseThrow();
         gui.showRecipes(category, List.of(liquid), List.of());
